@@ -3,18 +3,33 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio with the command palette open over a RoLang project](docs/rostudio.png)
+![RoStudio paused at a breakpoint with the debugger panel open](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
 intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
 hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
-output panel. **Step 5** is navigation and editing: a command palette, quick
-open, find/replace, go to line, comment toggling, line editing, auto-pairs, and
-bracket matching. Debugging, project-wide search, completion, and refactoring
-follow in the [roadmap](ROADMAP.md).
+output panel. **Step 5** was navigation and editing. **Step 6** is the debugger: breakpoints,
+entry pause, stepping, call stack, variables, and debug output. DAP
+compatibility, watches, conditional breakpoints, project-wide search,
+completion, and refactoring follow in the [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Debugger
+
+- Click the gutter or press **F9** to toggle a breakpoint. Breakpoints are red
+  dots in the gutter.
+- **Shift+F9** starts a debug session for the project entry, or the current file
+  when there is no project. The session pauses at entry and at breakpoints.
+- **F5** continues, **F10** steps over, **F11** steps in, **Shift+F11** steps
+  out, and **Shift+F5** stops.
+- The Debug tool window shows the current location, call stack, local and global
+  variables, and the program's output.
+- Breakpoints in other files are passed to the debugger at launch and apply to
+  the debugged program's module frames.
+- The debugger uses a small line protocol on `rolang debug`'s stderr/stdin so
+  ordinary program output stays untouched. DAP is the next step.
 
 ### Navigation and editing
 
@@ -140,8 +155,12 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
 | `Ctrl+Shift+M` | Show or hide the bottom panel |
-| `F5` | Run |
-| `Shift+F5` | Stop the running process |
+| `F5` | Run, or continue while debugging |
+| `Shift+F9` | Debug |
+| `F9` | Toggle breakpoint |
+| `F10` / `F11` | Step over / step in |
+| `Shift+F11` | Step out |
+| `Shift+F5` | Stop the running process or debugger |
 | `Ctrl+Shift+K` | Check |
 | `Ctrl+Alt+L` | Format the current document |
 | `Ctrl+Shift+B` | Build |
@@ -163,6 +182,10 @@ the RoLang repository (`make install`) is enough.
   comment, line, and bracket logic lives in `src/CodeEditor.qml`.
 - `src/diagnosticsmodel.{h,cpp}` feeds the Problems list in
   `src/BottomPanel.qml`, which also shows tool output.
+- `src/debugclient.{h,cpp}` drives `rolang debug`, parses paused/stack/variable
+  events, and exposes the session to QML.
+- `src/debugmodels.{h,cpp}` and `src/DebugPanel.qml` are the debugger tool
+  window.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
   the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
@@ -177,9 +200,11 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 5 still needs project-wide search, code folding, indent guides,
-multi-cursor editing, breadcrumbs, a structure view, and a minimap. Step 4 still
-needs run configurations, interactive input, `rolang compile`, format-on-save,
-and clickable output paths. Step 3 still needs completion, signature help,
-go-to-definition, references, rename, symbols, and code actions. Then comes the
-debugger.
+Step 6 still needs a DAP adapter, watches and expression evaluation, conditional
+and log breakpoints, pause-while-running, exception breakpoints, and editing
+variables in place. Step 5 still needs project-wide search, regex search,
+folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
+a minimap. Step 4 still needs run configurations, interactive input,
+`rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
+completion, signature help, go-to-definition, references, rename, symbols, and
+code actions.

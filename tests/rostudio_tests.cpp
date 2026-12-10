@@ -23,6 +23,7 @@
 #include "backend.h"
 #include "filepicker.h"
 #include "lspclient.h"
+#include "debugclient.h"
 #include "runner.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
@@ -74,6 +75,24 @@ public:
     void cancel() { emit canceled(); }
     void fail(const QString &message) { emit failed(message); }
 };
+
+QString fakeDebugger(const QString &directory) {
+    const QString path = directory + "/fake-debugger";
+    write(path,
+          "#!/bin/sh\n"
+          "echo 'program output'\n"
+          "printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"breakpoint\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":3,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":3}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"1\\\"}]}\\n' \"$2\" \"$2\" >&2\n"
+          "while IFS= read -r cmd; do\n"
+          "  case \"$cmd\" in\n"
+          "    next|stepIn|stepOut)\n"
+          "      printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"step\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"2\\\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
+          "    continue) echo 'finished'; exit 0;;\n"
+          "    quit) exit 0;;\n"
+          "  esac\n"
+          "done\n");
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
+}
 
 QString fakeRolang(const QString &directory) {
     const QString path = directory + "/fake-rolang";
@@ -765,6 +784,49 @@ private slots:
         QVERIFY(underlined);
     }
 
+    void debuggerPausesStepsAndStops() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("debug.ro");
+        QVERIFY(write(file, "let x := 1;\n"));
+        Backend backend;
+        Workspace workspace;
+        DebugClient debug(&backend, &workspace);
+        QVERIFY(backend.openPath(file));
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakeDebugger(dir.path()).toUtf8());
+
+        debug.toggleBreakpoint(file, 3);
+        QCOMPARE(debug.breakpointCount(), 1);
+        QCOMPARE(debug.breakpointLines(file), QVariantList{3});
+
+        debug.start();
+        QTRY_VERIFY(debug.active());
+        QTRY_VERIFY(debug.paused());
+        QCOMPARE(debug.currentLine(), 3);
+        QCOMPARE(debug.stack()->rowCount(), 1);
+        QCOMPARE(debug.variables()->rowCount(), 1);
+        QVERIFY(debug.output().contains("program output"));
+        QVERIFY(debug.output().contains("Debugging"));
+
+        debug.stepOver();
+        QTRY_VERIFY(debug.paused());
+        QTRY_COMPARE(debug.currentLine(), 4);
+        QCOMPARE(debug.variables()->index(0, 0).data(Qt::DisplayRole).toString(), QString("x"));
+
+        debug.continueExecution();
+        QTRY_COMPARE(debug.status(), QString("exited"));
+        QVERIFY(debug.active());
+        QVERIFY(debug.output().contains("Debug session ended"));
+        debug.stop();
+        QTRY_VERIFY(!debug.active());
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
     void runnerRunsChecksFormatsAndBuilds() {
         QTemporaryDir dir;
         const QString file = dir.filePath("tool.ro");
@@ -829,6 +891,7 @@ private slots:
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -842,6 +905,7 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -929,6 +993,7 @@ private slots:
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
         lsp.start();
@@ -947,6 +1012,7 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -999,6 +1065,7 @@ private slots:
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -1013,6 +1080,7 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1040,6 +1108,7 @@ private slots:
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1053,6 +1122,7 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

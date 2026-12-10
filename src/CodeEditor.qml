@@ -19,6 +19,7 @@ Item {
     readonly property bool editorActiveFocus: editor.activeFocus
     readonly property int selectionLength: Math.abs(editor.selectionEnd - editor.selectionStart)
     property var bracketPositions: []
+    property var breakpoints: []
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
     readonly property string lineNumberText: {
@@ -33,6 +34,7 @@ Item {
     signal edited()
     signal hoverMoved(int position, real x, real y)
     signal hoverExited()
+    signal breakpointToggled(int line)
 
     function positionAtView(x, y) {
         if (x < gutter.width)
@@ -46,6 +48,17 @@ Item {
             if (editor.text.charAt(i) === "\n")
                 ++line;
         return line;
+    }
+
+    function positionForLine(line) {
+        let position = 0;
+        for (let current = 1; current < line; ++current) {
+            const newline = editor.text.indexOf("\n", position);
+            if (newline < 0)
+                return editor.text.length;
+            position = newline + 1;
+        }
+        return position;
     }
 
     function columnAt(position) {
@@ -468,6 +481,30 @@ Item {
             font: editor.font
             color: theme.colors.muted || theme.foreground
             horizontalAlignment: Text.AlignRight
+        }
+
+        Repeater {
+            model: root.breakpoints
+
+            Rectangle {
+                required property int modelData
+                readonly property rect lineRect: editor.positionToRectangle(root.positionForLine(modelData))
+                x: 8
+                y: lineRect.y - scroll.contentY + Math.max(0, (editor.cursorRectangle.height - 9) / 2)
+                width: 9
+                height: 9
+                radius: 4.5
+                color: theme.colors.red
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                const position = editor.positionAt(1, mouse.y + scroll.contentY);
+                root.breakpointToggled(root.lineAt(position >= 0 ? position : 0));
+            }
         }
     }
 

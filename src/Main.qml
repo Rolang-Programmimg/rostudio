@@ -47,6 +47,12 @@ ApplicationWindow {
         { title: qsTr("Next tab"), subtitle: "Ctrl+Tab", action: "nextTab" },
         { title: qsTr("Previous tab"), subtitle: "Ctrl+Shift+Tab", action: "previousTab" },
         { title: qsTr("Run"), subtitle: "F5", action: "run" },
+        { title: qsTr("Debug"), subtitle: "Shift+F9", action: "debug" },
+        { title: qsTr("Continue"), subtitle: "F5", action: "continue" },
+        { title: qsTr("Step over"), subtitle: "F10", action: "stepOver" },
+        { title: qsTr("Step in"), subtitle: "F11", action: "stepIn" },
+        { title: qsTr("Step out"), subtitle: "Shift+F11", action: "stepOut" },
+        { title: qsTr("Toggle breakpoint"), subtitle: "F9", action: "breakpoint" },
         { title: qsTr("Stop"), subtitle: "Shift+F5", action: "stop" },
         { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
@@ -218,6 +224,18 @@ ApplicationWindow {
         findBar.open(replace);
     }
 
+    function refreshBreakpoints() {
+        editor.breakpoints = backend.filePath.length > 0
+                             ? debug.breakpointLines(backend.filePath) : [];
+    }
+
+    function toggleBreakpoint() {
+        if (!backend.hasFile)
+            return;
+        debug.toggleBreakpoint(backend.filePath, editor.cursorLine);
+        win.refreshBreakpoints();
+    }
+
     function handlePaletteItem(item) {
         if (!item)
             return;
@@ -242,9 +260,27 @@ ApplicationWindow {
         } else if (action === "previousTab") {
             win.nextTab(-1);
         } else if (action === "run") {
-            runner.run();
+            if (debug.active)
+                debug.continueExecution();
+            else
+                runner.run();
+        } else if (action === "debug") {
+            debug.start();
+        } else if (action === "continue") {
+            debug.continueExecution();
+        } else if (action === "stepOver") {
+            debug.stepOver();
+        } else if (action === "stepIn") {
+            debug.stepIn();
+        } else if (action === "stepOut") {
+            debug.stepOut();
+        } else if (action === "breakpoint") {
+            win.toggleBreakpoint();
         } else if (action === "stop") {
-            runner.stop();
+            if (debug.active)
+                debug.stop();
+            else
+                runner.stop();
         } else if (action === "check") {
             runner.check();
         } else if (action === "format") {
@@ -287,11 +323,16 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
     Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.showProblems() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
-    Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.run() }
-    Shortcut { sequence: "Shift+F5"; enabled: !win.dialogOpen && runner.running; onActivated: runner.stop() }
-    Shortcut { sequence: "Ctrl+Shift+K"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.check() }
-    Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.formatDocument() }
-    Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.build() }
+    Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: win.runAction("run") }
+    Shortcut { sequence: "Shift+F5"; enabled: !win.dialogOpen && (runner.running || debug.active); onActivated: win.runAction("stop") }
+    Shortcut { sequence: "Ctrl+Shift+K"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.check() }
+    Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.formatDocument() }
+    Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.build() }
+    Shortcut { sequence: "Shift+F9"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: debug.start() }
+    Shortcut { sequence: "F9"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.toggleBreakpoint() }
+    Shortcut { sequence: "F10"; enabled: !win.dialogOpen && debug.paused; onActivated: debug.stepOver() }
+    Shortcut { sequence: "F11"; enabled: !win.dialogOpen && debug.paused; onActivated: debug.stepIn() }
+    Shortcut { sequence: "Shift+F11"; enabled: !win.dialogOpen && debug.paused; onActivated: debug.stepOut() }
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
     Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
@@ -427,23 +468,31 @@ ApplicationWindow {
                         font.bold: true
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
-                        enabled: !runner.running
+                        enabled: !runner.running && !debug.active
                         onClicked: runner.run()
+                    }
+                    ToolButton {
+                        text: qsTr("Debug")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running && !debug.active
+                        onClicked: debug.start()
                     }
                     ToolButton {
                         text: qsTr("Stop")
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
-                        enabled: runner.running
-                        onClicked: runner.stop()
+                        enabled: runner.running || debug.active
+                        onClicked: win.runAction("stop")
                     }
                     ToolButton {
                         text: qsTr("Check")
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
-                        enabled: !runner.running
+                        enabled: !runner.running && !debug.active
                         onClicked: runner.check()
                     }
                     ToolButton {
@@ -451,7 +500,7 @@ ApplicationWindow {
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
-                        enabled: !runner.running
+                        enabled: !runner.running && !debug.active
                         onClicked: runner.formatDocument()
                     }
                     ToolButton {
@@ -459,7 +508,7 @@ ApplicationWindow {
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
-                        enabled: !runner.running
+                        enabled: !runner.running && !debug.active
                         onClicked: runner.build()
                     }
 
@@ -649,6 +698,12 @@ ApplicationWindow {
                                 hoverTimer.stop();
                                 lsp.clearHover();
                             }
+                            onBreakpointToggled: function(line) {
+                                if (backend.filePath.length === 0)
+                                    return;
+                                debug.toggleBreakpoint(backend.filePath, line);
+                                win.refreshBreakpoints();
+                            }
                         }
 
                         Rectangle {
@@ -804,6 +859,13 @@ ApplicationWindow {
                             win.problemsOpen = true;
                         }
                     }
+                }
+
+                DebugPanel {
+                    id: debugPanel
+                    Layout.preferredWidth: visible ? 300 : 0
+                    Layout.fillHeight: true
+                    visible: debug.active
                 }
             }
 
@@ -983,7 +1045,11 @@ ApplicationWindow {
                     { keys: "Ctrl+O", action: qsTr("Open file") },
                     { keys: "Ctrl+Shift+O", action: qsTr("Open folder") },
                     { keys: "Ctrl+Shift+M", action: qsTr("Toggle problems") },
-                    { keys: "F5", action: qsTr("Run") },
+                    { keys: "F5", action: qsTr("Run or continue") },
+                    { keys: "Shift+F9", action: qsTr("Debug") },
+                    { keys: "F9", action: qsTr("Toggle breakpoint") },
+                    { keys: "F10 / F11", action: qsTr("Step over / step in") },
+                    { keys: "Shift+F11", action: qsTr("Step out") },
                     { keys: "Shift+F5", action: qsTr("Stop") },
                     { keys: "Ctrl+Shift+K", action: qsTr("Check") },
                     { keys: "Ctrl+Alt+L", action: qsTr("Format document") },
@@ -1124,6 +1190,11 @@ ApplicationWindow {
             if (backend.currentIndex >= 0)
                 tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
             lsp.clearHover();
+            win.refreshBreakpoints();
+        }
+
+        function onDocumentChanged() {
+            win.refreshBreakpoints();
         }
 
         function onSaved() {
@@ -1179,6 +1250,19 @@ ApplicationWindow {
     }
 
     Connections {
+        target: debug
+
+        function onErrorChanged() {
+            if (debug.error.length > 0)
+                backend.reportMessage(debug.error, true);
+        }
+
+        function onBreakpointsChanged() {
+            win.refreshBreakpoints();
+        }
+    }
+
+    Connections {
         target: workspace
 
         function onProjectChanged() {
@@ -1203,6 +1287,7 @@ ApplicationWindow {
 
     Component.onCompleted: {
         highlighter.attach(editor.textDocument);
+        win.refreshBreakpoints();
         tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
         if (backend.hasFile || backend.text.length > 0) {
             win.welcomeDismissed = true;

@@ -72,13 +72,14 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   multi-cursor editing, breadcrumbs, structure view, minimap/overview ruler,
   and a settings/keymap layer.
 
-## Step 6 — debugger
+## Step 6 — debugger (core done)
 
-- Add a DAP server to RoLang's interpreter: launch, breakpoints, pause,
-  continue, step in/over/out, stack, scopes, variables, watches, and evaluate.
-- Build the debug UI: breakpoint gutter, variables/call-stack/frames panels,
-  debug console, run-to-cursor.
-- Make the debugger survive crashes and detach cleanly.
+- Breakpoint gutter and F9 toggling, an entry pause, continue/step over/in/out,
+  call stack, local and global variables, and program output.
+- A small `rolang debug` stdin/stderr adapter; DAP compatibility is still to do.
+- Still to add: watches and expression evaluation, conditional/log
+  breakpoints, pause-while-running, exception breakpoints, variable editing,
+  run-to-cursor, and a debug console.
 
 ## Step 7 — refactoring and tests
 
