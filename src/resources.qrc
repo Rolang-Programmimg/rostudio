@@ -4,6 +4,8 @@
         <file alias="CodeEditor.qml">CodeEditor.qml</file>
         <file alias="ProjectPanel.qml">ProjectPanel.qml</file>
         <file alias="BottomPanel.qml">BottomPanel.qml</file>
+        <file alias="FindBar.qml">FindBar.qml</file>
+        <file alias="CommandPalette.qml">CommandPalette.qml</file>
         <file alias="rostudio.svg">../share/rostudio.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>

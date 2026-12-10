@@ -7,6 +7,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickTextDocument>
@@ -350,6 +351,13 @@ private slots:
         QVERIFY(workspace.isDirectory(source));
         workspace.prefetch(source);
         QTRY_COMPARE(workspace.model()->rowCount(source), 2);
+
+        QStringList quickOpen;
+        for (const QVariant &entry : workspace.projectFiles())
+            quickOpen << entry.toMap().value("relative").toString();
+        QVERIFY(quickOpen.contains("src/main.ro"));
+        QVERIFY(quickOpen.contains("src/lib.ro"));
+        QVERIFY(quickOpen.contains("rolang.toml"));
         const QModelIndex file = workspace.model()->index(dir.filePath("src/main.ro"));
         QVERIFY(file.isValid());
         workspace.activateIndex(file);
@@ -810,6 +818,104 @@ private slots:
             qputenv("ROSTUDIO_ROLANG", oldCommand);
     }
 
+    void editorSupportsFindingEditingAndPairs() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+
+        auto *editor = item(window->contentItem(), "editor");
+        auto *codeEditor = item(window->contentItem(), "codeEditor");
+        QVERIFY(editor);
+        QVERIFY(codeEditor);
+        codeEditor->forceActiveFocus();
+        codeEditor->setProperty("text", QString("one two one\n"));
+        codeEditor->setProperty("cursorPosition", 0);
+        QCOMPARE(backend.text(), QString("one two one\n"));
+
+        QQmlExpression find(engine.rootContext(), codeEditor, "findNext('one', false, true, false)");
+        QVERIFY(find.evaluate().toBool());
+        QCOMPARE(codeEditor->property("selectionStart").toInt(), 0);
+        QCOMPARE(codeEditor->property("selectionEnd").toInt(), 3);
+        QVERIFY(find.evaluate().toBool());
+        QCOMPARE(codeEditor->property("selectionStart").toInt(), 8);
+
+        QQmlExpression replace(engine.rootContext(), codeEditor,
+                               "replaceCurrent('one', '1', true, false)");
+        QVERIFY(replace.evaluate().toBool());
+        QCOMPARE(backend.text(), QString("one two 1\n"));
+
+        QQmlExpression replaceAll(engine.rootContext(), codeEditor,
+                                  "replaceAll('one', 'ONE', true, false)");
+        QCOMPARE(replaceAll.evaluate().toInt(), 1);
+        QCOMPARE(backend.text(), QString("ONE two 1\n"));
+
+        codeEditor->setProperty("text", QString("let x := 1;\n"));
+        codeEditor->setProperty("cursorPosition", 0);
+        QQmlExpression comment(engine.rootContext(), codeEditor, "toggleComment()");
+        comment.evaluate();
+        QCOMPARE(backend.text(), QString("// let x := 1;\n"));
+        comment.evaluate();
+        QCOMPARE(backend.text(), QString("let x := 1;\n"));
+
+        QQmlExpression duplicate(engine.rootContext(), codeEditor, "duplicateLine()");
+        codeEditor->setProperty("cursorPosition", 0);
+        duplicate.evaluate();
+        QCOMPARE(backend.text(), QString("let x := 1;\nlet x := 1;\n"));
+
+        codeEditor->setProperty("text", QString());
+        codeEditor->setProperty("cursorPosition", 0);
+        editor->forceActiveFocus();
+        QTest::keyClick(window, '(');
+        QCOMPARE(backend.text(), QString("()"));
+        QCOMPARE(codeEditor->property("cursorPosition").toInt(), 1);
+        QQmlExpression bracketCount(engine.rootContext(), codeEditor, "bracketPositions.length");
+        QCOMPARE(bracketCount.evaluate().toInt(), 2);
+
+        codeEditor->setProperty("text", QString("a\nb\nc\n"));
+        QQmlExpression goTo(engine.rootContext(), codeEditor, "goToLine(2)");
+        goTo.evaluate();
+        QCOMPARE(codeEditor->property("cursorPosition").toInt(), 2);
+
+        QQmlExpression moveUp(engine.rootContext(), codeEditor, "moveLine(-1)");
+        moveUp.evaluate();
+        QCOMPARE(backend.text(), QString("b\na\nc\n"));
+        QQmlExpression moveDown(engine.rootContext(), codeEditor, "moveLine(1)");
+        moveDown.evaluate();
+        QCOMPARE(backend.text(), QString("a\nb\nc\n"));
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void windowShowsHoverAndProblems() {
         QTemporaryDir dir;
         const QString file = dir.filePath("hover.ro");
@@ -1017,6 +1123,7 @@ private slots:
         QVERIFY(QDir(dir.path()).mkpath("demo/src"));
         QVERIFY(write(project + "/rolang.toml", "name = \"demo\"\nentry = \"src/main.ro\"\n"));
         QVERIFY(write(project + "/src/main.ro", "let demo := 1;\n"));
+        QVERIFY(write(project + "/src/other.ro", "let other := 1;\n"));
         workspace.openFolder(project);
         auto *projectPanel = item(window->contentItem(), "projectPanel");
         QVERIFY(projectPanel);
@@ -1077,6 +1184,34 @@ private slots:
         QVERIFY(projectEntry.isValid());
         workspace.activateIndex(projectEntry);
         QTRY_COMPARE(backend.fileName(), QString("main.ro"));
+
+        // Quick open filters the project files and opens the chosen one.
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+        auto *palette = window->findChild<QObject *>("palette");
+        QVERIFY(palette);
+        QTRY_VERIFY(palette->property("opened").toBool());
+        auto *paletteField = window->findChild<QQuickItem *>("paletteField");
+        QVERIFY(paletteField);
+        paletteField->forceActiveFocus();
+        QTRY_VERIFY(paletteField->hasActiveFocus());
+        for (const QChar character : QString("other.ro"))
+            QTest::keyClick(window, character.toLatin1());
+        QTRY_COMPARE(paletteField->property("text").toString(), QString("other.ro"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.fileName(), QString("other.ro"));
+        QTRY_VERIFY(!palette->property("visible").toBool());
+
+        // The command palette runs the same actions as the toolbar.
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(palette->property("opened").toBool());
+        paletteField->forceActiveFocus();
+        QTRY_VERIFY(paletteField->hasActiveFocus());
+        for (const QChar character : QString("Toggle problems"))
+            QTest::keyClick(window, character.toLatin1());
+        QTest::keyClick(window, Qt::Key_Return);
+        auto *bottom = item(window->contentItem(), "bottomPanel");
+        QVERIFY(bottom);
+        QTRY_VERIFY(bottom->property("expanded").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

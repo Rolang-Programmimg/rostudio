@@ -63,14 +63,14 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   `--main-types`), interactive program input, `rolang compile`,
   format-on-save, and clickable output paths.
 
-## Step 5 — navigation and editing
+## Step 5 — navigation and editing (core done)
 
-- Command palette (`Ctrl+Shift+P`), quick open (`Ctrl+P`), and go to symbol.
-- Find/replace in file and project, with regex and whole-word options.
-- Bracket matching, auto-close pairs, code folding, indent guides, comment
-  toggle, duplicate/move line, and multi-cursor editing.
-- Breadcrumbs, structure view, and a minimap/overview ruler for large files.
-- A settings/keymap layer, including JetBrains and VS Code presets.
+- Command palette, quick open, find/replace with match case and whole word,
+  go to line, comment toggle, duplicate/move line, auto-close pairs, and bracket
+  matching.
+- Still to add: project-wide search, regex search, code folding, indent guides,
+  multi-cursor editing, breadcrumbs, structure view, minimap/overview ruler,
+  and a settings/keymap layer.
 
 ## Step 6 — debugger
 

@@ -3,16 +3,33 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio editing a RoLang project with a compiler diagnostic](docs/rostudio.png)
+![RoStudio with the command palette open over a RoLang project](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
 intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
-hover. **Step 4** is the RoLang toolchain: run, check, format, build, and an
-output panel. Debugging, run configurations, completion, and refactoring follow
-in the [roadmap](ROADMAP.md).
+hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
+output panel. **Step 5** is navigation and editing: a command palette, quick
+open, find/replace, go to line, comment toggling, line editing, auto-pairs, and
+bracket matching. Debugging, project-wide search, completion, and refactoring
+follow in the [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Navigation and editing
+
+- **Ctrl+Shift+P** opens the command palette. Every action in the toolbar and
+  menu is searchable there.
+- **Ctrl+P** quick-opens any file in the project, filtered as you type.
+- **Ctrl+F / Ctrl+H** opens find or find-and-replace with match case and whole
+  word toggles, match counts, next/previous, Replace, and Replace All.
+- **Ctrl+G** goes to a line.
+- **Ctrl+/** toggles `//` comments on the current line or selected lines.
+- **Ctrl+D** duplicates the current line.
+- **Alt+Up / Alt+Down** moves the current line.
+- Matching brackets are highlighted under the cursor.
+- Typing `(`, `[`, `{`, `"`, or `'` inserts the closing pair; typing the
+  closing character skips over an existing one.
 
 ### Run, check, format, build
 
@@ -115,6 +132,13 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+S` | Save as |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+Shift+P` | Command palette |
+| `Ctrl+P` | Quick open |
+| `Ctrl+F` / `Ctrl+H` | Find / replace |
+| `Ctrl+G` | Go to line |
+| `Ctrl+/` | Toggle comment |
+| `Ctrl+D` | Duplicate line |
+| `Alt+Up` / `Alt+Down` | Move line up / down |
 | `Ctrl+Shift+M` | Show or hide the bottom panel |
 | `F5` | Run |
 | `Shift+F5` | Stop the running process |
@@ -134,6 +158,9 @@ the RoLang repository (`make install`) is enough.
   `build` asynchronously, merges checker diagnostics, and owns the Output
   stream.
 - `src/BottomPanel.qml` is the shared Problems/Output tool window.
+- `src/CommandPalette.qml` is the searchable command and quick-open list.
+- `src/FindBar.qml` is the find/replace overlay; the actual search, replacement,
+  comment, line, and bracket logic lives in `src/CodeEditor.qml`.
 - `src/diagnosticsmodel.{h,cpp}` feeds the Problems list in
   `src/BottomPanel.qml`, which also shows tool output.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
@@ -150,8 +177,9 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 4's remaining work is run configurations (arguments, environment,
-working directory, `--main-types`), interactive program input, `rolang compile`,
-format-on-save, and clickable output paths. Step 3 still needs completion,
-signature help, go-to-definition, references, rename, symbols, and code actions
-from the language server. Then comes the debugger.
+Step 5 still needs project-wide search, code folding, indent guides,
+multi-cursor editing, breadcrumbs, a structure view, and a minimap. Step 4 still
+needs run configurations, interactive input, `rolang compile`, format-on-save,
+and clickable output paths. Step 3 still needs completion, signature help,
+go-to-definition, references, rename, symbols, and code actions. Then comes the
+debugger.

@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE QString pathForIndex(const QModelIndex &index) const;
     Q_INVOKABLE QModelIndex indexForPath(const QString &path) const;
     Q_INVOKABLE void prefetch(const QModelIndex &index);
+    Q_INVOKABLE QVariantList projectFiles() const;
     Q_INVOKABLE void activateIndex(const QModelIndex &index);
     Q_INVOKABLE void refresh();
 

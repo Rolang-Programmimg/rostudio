@@ -36,6 +36,32 @@ ApplicationWindow {
     property int hoverPosition: -1
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
+                                        || commandPalette.opened || goToDialog.opened
+    readonly property var commandItems: [
+        { title: qsTr("New file"), subtitle: "Ctrl+N", action: "new" },
+        { title: qsTr("Open file"), subtitle: "Ctrl+O", action: "open" },
+        { title: qsTr("Open folder"), subtitle: "Ctrl+Shift+O", action: "openFolder" },
+        { title: qsTr("Save"), subtitle: "Ctrl+S", action: "save" },
+        { title: qsTr("Save as"), subtitle: "Ctrl+Shift+S", action: "saveAs" },
+        { title: qsTr("Close tab"), subtitle: "Ctrl+W", action: "closeTab" },
+        { title: qsTr("Next tab"), subtitle: "Ctrl+Tab", action: "nextTab" },
+        { title: qsTr("Previous tab"), subtitle: "Ctrl+Shift+Tab", action: "previousTab" },
+        { title: qsTr("Run"), subtitle: "F5", action: "run" },
+        { title: qsTr("Stop"), subtitle: "Shift+F5", action: "stop" },
+        { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
+        { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
+        { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
+        { title: qsTr("Find"), subtitle: "Ctrl+F", action: "find" },
+        { title: qsTr("Replace"), subtitle: "Ctrl+H", action: "replace" },
+        { title: qsTr("Go to line"), subtitle: "Ctrl+G", action: "goto" },
+        { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
+        { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
+        { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
+        { title: qsTr("Move line down"), subtitle: "Alt+Down", action: "moveDown" },
+        { title: qsTr("Toggle problems"), subtitle: "Ctrl+Shift+M", action: "problems" },
+        { title: qsTr("Keyboard shortcuts"), subtitle: "F1", action: "shortcuts" },
+        { title: qsTr("Quit"), subtitle: "Ctrl+Q", action: "quit" }
+    ]
 
     function loadEditor() {
         win.loadingEditor = true;
@@ -175,6 +201,85 @@ ApplicationWindow {
         }
     }
 
+    function openCommandPalette() {
+        commandPalette.openWith(win.commandItems, qsTr("Type a command…"));
+    }
+
+    function openQuickOpen() {
+        const files = workspace.projectFiles();
+        const items = files.map(function(file) {
+            return { title: file.name, subtitle: file.relative, path: file.path };
+        });
+        commandPalette.openWith(items, qsTr("Search files…"));
+    }
+
+    function openFind(replace) {
+        findBar.targetEditor = editor;
+        findBar.open(replace);
+    }
+
+    function handlePaletteItem(item) {
+        if (!item)
+            return;
+        if (item.path) {
+            backend.openPath(item.path);
+            editor.forceActiveFocus();
+            return;
+        }
+        win.runAction(item.action);
+    }
+
+    function runAction(action) {
+        if (action === "new" || action === "open" || action === "save" || action === "saveAs"
+            || action === "quit") {
+            win.request(action);
+        } else if (action === "openFolder") {
+            win.perform("openFolder");
+        } else if (action === "closeTab") {
+            win.requestCloseTab(backend.currentIndex);
+        } else if (action === "nextTab") {
+            win.nextTab(1);
+        } else if (action === "previousTab") {
+            win.nextTab(-1);
+        } else if (action === "run") {
+            runner.run();
+        } else if (action === "stop") {
+            runner.stop();
+        } else if (action === "check") {
+            runner.check();
+        } else if (action === "format") {
+            runner.formatDocument();
+        } else if (action === "build") {
+            runner.build();
+        } else if (action === "find") {
+            win.openFind(false);
+        } else if (action === "replace") {
+            win.openFind(true);
+        } else if (action === "goto") {
+            goToDialog.open();
+        } else if (action === "comment") {
+            editor.toggleComment();
+        } else if (action === "duplicate") {
+            editor.duplicateLine();
+        } else if (action === "moveUp") {
+            editor.moveLine(-1);
+        } else if (action === "moveDown") {
+            editor.moveLine(1);
+        } else if (action === "problems") {
+            win.showProblems();
+        } else if (action === "shortcuts") {
+            help.open();
+        }
+    }
+
+    function applyGoToLine() {
+        const line = parseInt(lineField.text);
+        if (line > 0) {
+            goToDialog.close();
+            editor.goToLine(line);
+        }
+    }
+
     Shortcut { sequences: [StandardKey.New]; enabled: !win.dialogOpen; onActivated: win.request("new") }
     Shortcut { sequences: [StandardKey.Open]; enabled: !win.dialogOpen; onActivated: win.request("open") }
     Shortcut { sequences: [StandardKey.Save]; enabled: !win.dialogOpen; onActivated: win.request("save") }
@@ -191,10 +296,25 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Ctrl+Shift+P"; enabled: !win.dialogOpen; onActivated: win.openCommandPalette() }
+    Shortcut { sequence: "Ctrl+P"; enabled: !win.dialogOpen; onActivated: win.openQuickOpen() }
+    Shortcut { sequence: "Ctrl+F"; enabled: !commandPalette.opened && !goToDialog.opened; onActivated: win.openFind(false) }
+    Shortcut { sequence: "Ctrl+H"; enabled: !commandPalette.opened && !goToDialog.opened; onActivated: win.openFind(true) }
+    Shortcut { sequence: "Ctrl+G"; enabled: !win.dialogOpen; onActivated: goToDialog.open() }
 
     onClosing: (close) => {
         if (win.quitting)
             return;
+        if (commandPalette.opened) {
+            close.accepted = false;
+            commandPalette.close();
+            return;
+        }
+        if (goToDialog.opened) {
+            close.accepted = false;
+            goToDialog.close();
+            return;
+        }
         if (help.opened) {
             close.accepted = false;
             help.close();
@@ -664,6 +784,14 @@ ApplicationWindow {
                                 color: theme.foreground
                             }
                         }
+                        FindBar {
+                            id: findBar
+                            z: 60
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 14
+                            anchors.rightMargin: 16
+                        }
                     }
 
                     BottomPanel {
@@ -762,6 +890,69 @@ ApplicationWindow {
         }
     }
 
+    CommandPalette {
+        id: commandPalette
+        objectName: "palette"
+        onAccepted: function(item) { win.handlePaletteItem(item); }
+    }
+
+    Dialog {
+        id: goToDialog
+        objectName: "goToDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 380
+        title: qsTr("Go to line")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: {
+            lineField.text = "";
+            lineField.forceActiveFocus();
+        }
+        onRejected: editor.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 320
+            spacing: 16
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            TextField {
+                id: lineField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Line number")
+                font.pixelSize: 13
+                validator: IntValidator { bottom: 1 }
+                onAccepted: win.applyGoToLine()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: goToDialog.close()
+                }
+                Button {
+                    text: qsTr("Go")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: win.applyGoToLine()
+                }
+            }
+        }
+    }
+
     Popup {
         id: help
         objectName: "help"
@@ -805,6 +996,14 @@ ApplicationWindow {
                     { keys: "Ctrl+Q", action: qsTr("Quit") },
                     { keys: "Tab", action: qsTr("Indent four spaces") },
                     { keys: "Shift+Tab", action: qsTr("Outdent") },
+                    { keys: "Ctrl+Shift+P", action: qsTr("Command palette") },
+                    { keys: "Ctrl+P", action: qsTr("Quick open") },
+                    { keys: "Ctrl+F", action: qsTr("Find") },
+                    { keys: "Ctrl+H", action: qsTr("Replace") },
+                    { keys: "Ctrl+G", action: qsTr("Go to line") },
+                    { keys: "Ctrl+/", action: qsTr("Toggle comment") },
+                    { keys: "Ctrl+D", action: qsTr("Duplicate line") },
+                    { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
                     { keys: "F1", action: qsTr("Show or hide shortcuts") }
                 ]
                 delegate: RowLayout {
@@ -831,6 +1030,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
+        width: 500
         title: qsTr("Unsaved changes")
         Material.roundedScale: theme.radius
         background: Rectangle {

@@ -4,6 +4,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <algorithm>
+#include <functional>
 #include <QUrl>
 
 #include "filepicker.h"
@@ -98,6 +103,43 @@ void Workspace::activateIndex(const QModelIndex &index) {
     if (!index.isValid() || isDirectory(index))
         return;
     emit fileRequested(pathForIndex(index));
+}
+
+QVariantList Workspace::projectFiles() const {
+    QVariantList files;
+    if (m_rootPath.isEmpty())
+        return files;
+
+    const QDir root(m_rootPath);
+    const QStringList skipped{QStringLiteral(".git"), QStringLiteral("build"),
+                              QStringLiteral("node_modules"), QStringLiteral(".cache"),
+                              QStringLiteral("target")};
+    std::function<void(const QString &)> scan = [&](const QString &folder) {
+        const QDir directory(folder);
+        const QFileInfoList entries = directory.entryInfoList(
+            QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+            QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &info : entries) {
+            if (files.size() >= 5000)
+                return;
+            if (info.isDir()) {
+                if (!info.fileName().startsWith('.') && !skipped.contains(info.fileName()))
+                    scan(info.absoluteFilePath());
+                continue;
+            }
+            QVariantMap file;
+            file.insert(QStringLiteral("path"), info.absoluteFilePath());
+            file.insert(QStringLiteral("name"), info.fileName());
+            file.insert(QStringLiteral("relative"), root.relativeFilePath(info.absoluteFilePath()));
+            files.append(file);
+        }
+    };
+    scan(m_rootPath);
+    std::sort(files.begin(), files.end(), [](const QVariant &left, const QVariant &right) {
+        return left.toMap().value(QStringLiteral("relative")).toString()
+               < right.toMap().value(QStringLiteral("relative")).toString();
+    });
+    return files;
 }
 
 void Workspace::refresh() {
