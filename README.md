@@ -3,15 +3,28 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio editing a RoLang project](docs/rostudio.png)
+![RoStudio editing a RoLang project with a compiler diagnostic](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
-foundation. **Step 2** is the workspace: a live project tree, multiple open
-tabs, per-tab cursor and scroll state, and session restore. Language-server
-diagnostics, running, debugging, and refactoring follow in the
+foundation. **Step 2** was the workspace and tabs. **Step 3** is language
+intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
+hover. Running, debugging, completion, and refactoring follow in the
 [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Language intelligence
+
+- Starts one `rolang lsp` per workspace and keeps it in sync with every open
+  file.
+- Compiler diagnostics arrive live and are marked inline on the offending
+  token.
+- A collapsible **Problems** panel lists every diagnostic across all open files;
+  click one to open its file and place the cursor there.
+- Hover over a symbol to see the language server's definition in a popup.
+- Language server status and failures are visible in the Problems bar and
+  status bar. If `rolang` is missing, the IDE says so instead of failing
+  silently.
 
 ### Workspace
 
@@ -71,6 +84,9 @@ Install it in the Omarchy launcher:
 cmake --install build --prefix ~/.local
 ```
 
+`rolang` must be on `PATH` for language intelligence. The installation from
+the RoLang repository (`make install`) is enough.
+
 ## Keyboard
 
 | Key | Action |
@@ -82,6 +98,7 @@ cmake --install build --prefix ~/.local
 | `Ctrl+Shift+S` | Save as |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+Shift+M` | Show or hide Problems |
 | `Ctrl+Q` | Quit, asking first if there are changes |
 | `Tab` / `Shift+Tab` | Indent / outdent |
 | `F1` | Show or hide this list |
@@ -89,21 +106,25 @@ cmake --install build --prefix ~/.local
 
 ## How it is put together
 
+- `src/lspclient.{h,cpp}` speaks JSON-RPC/LSP over `rolang lsp`'s stdio,
+  tracks documents, parses diagnostics and hover, and never blocks the UI.
+- `src/diagnosticsmodel.{h,cpp}` and `src/ProblemsPanel.qml` are the Problems
+  tool window.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
-  the live `QFileSystemModel` behind the tree.
+  the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
   saving and closing them.
 - `src/documents.{h,cpp}` is the tab model, with one `Document` per tab.
-- `src/CodeEditor.qml` wraps `TextEdit` in a `Flickable` so line numbers stay
-  fixed while code scrolls.
-- `src/ProjectPanel.qml` is the project tree; it expands to the active file.
+- `src/CodeEditor.qml` wraps `TextEdit` in a `Flickable`, keeps line numbers
+  fixed, and reports hover positions.
 - `src/portalfilepicker.{h,cpp}` is adapted from Omacut's portal chooser (MIT,
   David Heinemeier Hansson) and keeps file dialogs native.
+- `tests/fake_lsp.cpp` is a tiny stdio LSP server that exercises framing,
+  diagnostics, hover, and shutdown without requiring RoLang in the test.
 
 ## Next
 
-The next milestone is real language intelligence: connect the existing
-`rolang lsp`, show diagnostics inline and in a Problems panel, and add hover,
-completion, definitions, references, and rename. `rolang check --json` and
-`rolang fmt` give the IDE a direct route to compiler-accurate feedback without
-re-implementing the language.
+Step 3's remaining work is growing `rolang lsp` with completion, signature
+help, go-to-definition, references, rename, symbols, and code actions, then
+surfacing those in the editor. Step 4 is run/build/format: Run configurations,
+an output panel, `rolang check --json`, `rolang fmt`, and `rolang build`.

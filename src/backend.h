@@ -82,6 +82,9 @@ signals:
     void scrollPositionChanged();
     void currentIndexChanged();
     void modifiedCountChanged();
+    void documentOpened(const QString &path, const QString &text);
+    void documentTextChanged(const QString &path, const QString &text);
+    void documentClosed(const QString &path);
     void messageChanged();
     // The editor adopts backend.text and cursorPosition when this arrives,
     // rather than binding to them, because a binding would fight typing.

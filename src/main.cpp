@@ -13,6 +13,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "lspclient.h"
 #include "portalfilepicker.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
@@ -23,7 +24,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("rostudio");
     app.setOrganizationName("RoStudio");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
 
     // Matches the window to rostudio.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -43,7 +44,15 @@ int main(int argc, char *argv[]) {
     Workspace workspace(&picker);
     Backend backend(&picker);
     Highlighter highlighter(&theme);
+    LspClient lsp(&backend, &workspace);
     QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
+
+    auto refreshDiagnostics = [&lsp, &backend, &highlighter] {
+        highlighter.setDiagnostics(lsp.diagnosticsForPath(backend.filePath()));
+    };
+    QObject::connect(&lsp, &LspClient::diagnosticsChanged, &highlighter, refreshDiagnostics);
+    QObject::connect(&backend, &Backend::documentChanged, &highlighter, refreshDiagnostics);
+    QObject::connect(&backend, &Backend::currentIndexChanged, &highlighter, refreshDiagnostics);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -51,6 +60,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("workspace", &workspace);
+    engine.rootContext()->setContextProperty("lsp", &lsp);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;
@@ -111,6 +121,16 @@ int main(int argc, char *argv[]) {
     }
 
 
+    auto ensureLsp = [&lsp] {
+        if (!lsp.isRunning() && lsp.status() != QLatin1String("error"))
+            lsp.start();
+    };
+    QObject::connect(&workspace, &Workspace::projectChanged, &lsp, ensureLsp);
+    QObject::connect(&backend, &Backend::documentOpened, &lsp, ensureLsp);
+    if (workspace.hasFolder() || backend.hasFile())
+        ensureLsp();
+
+    refreshDiagnostics();
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

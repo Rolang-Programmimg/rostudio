@@ -30,7 +30,10 @@ ApplicationWindow {
     property string afterSaveAction: ""
     property int pendingCloseIndex: -1
     property bool guardAll: false
-    property bool loadingEditor: false
+    property bool loadingEditor: true
+    property bool problemsOpen: false
+    property int hoverPosition: -1
+    property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
 
     function loadEditor() {
@@ -165,6 +168,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Save]; enabled: !win.dialogOpen; onActivated: win.request("save") }
     Shortcut { sequences: [StandardKey.SaveAs]; enabled: !win.dialogOpen; onActivated: win.request("saveAs") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
+    Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.problemsOpen = !win.problemsOpen }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
     Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
@@ -450,6 +454,16 @@ ApplicationWindow {
                             onCursorPositionChanged: if (!win.loadingEditor) backend.setCursorPosition(editor.cursorPosition)
                             onContentXChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
                             onContentYChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
+                            onHoverMoved: (position, x, y) => {
+                                win.hoverPosition = position;
+                                win.hoverPoint = Qt.point(x, y);
+                                lsp.clearHover();
+                                hoverTimer.restart();
+                            }
+                            onHoverExited: {
+                                hoverTimer.stop();
+                                lsp.clearHover();
+                            }
                         }
 
                         Rectangle {
@@ -556,6 +570,41 @@ ApplicationWindow {
                                 Item { Layout.fillHeight: true }
                             }
                         }
+
+                        Rectangle {
+                            id: hoverCard
+                            objectName: "hoverCard"
+                            visible: lsp.hoverText.length > 0 && !win.showWelcome
+                            z: 40
+                            x: Math.max(8, Math.min(win.hoverPoint.x + 16, parent.width - width - 8))
+                            y: win.hoverPoint.y + 20 + height > parent.height - 8
+                               ? Math.max(8, win.hoverPoint.y - height - 12)
+                               : win.hoverPoint.y + 20
+                            width: Math.min(560, parent.width - 16)
+                            height: Math.min(240, hoverLabel.implicitHeight + 24)
+                            color: theme.background
+                            border.width: 1
+                            border.color: theme.colors.selection
+                            radius: Math.min(6, theme.radius)
+
+                            Label {
+                                id: hoverLabel
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                text: lsp.hoverText
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                color: theme.foreground
+                            }
+                        }
+                    }
+
+                    ProblemsPanel {
+                        Layout.fillWidth: true
+                        expanded: win.problemsOpen
+                        onToggleRequested: win.problemsOpen = !win.problemsOpen
                     }
                 }
             }
@@ -626,6 +675,14 @@ ApplicationWindow {
                         color: theme.colors.muted || theme.foreground
                     }
                     Label {
+                        objectName: "lspStatus"
+                        text: lsp.statusText
+                        elide: Text.ElideRight
+                        font.pixelSize: 11
+                        color: lsp.status === "error" ? theme.colors.red
+                                                      : (theme.colors.muted || theme.foreground)
+                    }
+                    Label {
                         text: "RoLang"
                         font.pixelSize: 11
                         color: theme.accent
@@ -664,6 +721,7 @@ ApplicationWindow {
                     { keys: "Ctrl+N", action: qsTr("New file") },
                     { keys: "Ctrl+O", action: qsTr("Open file") },
                     { keys: "Ctrl+Shift+O", action: qsTr("Open folder") },
+                    { keys: "Ctrl+Shift+M", action: qsTr("Toggle problems") },
                     { keys: "Ctrl+S", action: qsTr("Save") },
                     { keys: "Ctrl+Shift+S", action: qsTr("Save as") },
                     { keys: "Ctrl+W", action: qsTr("Close tab") },
@@ -790,6 +848,7 @@ ApplicationWindow {
         function onCurrentIndexChanged() {
             if (backend.currentIndex >= 0)
                 tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
+            lsp.clearHover();
         }
 
         function onSaved() {
@@ -818,6 +877,15 @@ ApplicationWindow {
     }
 
     Connections {
+        target: lsp
+
+        function onRevealPosition(position) {
+            editor.cursorPosition = position;
+            editor.forceActiveFocus();
+        }
+    }
+
+    Connections {
         target: workspace
 
         function onProjectChanged() {
@@ -825,6 +893,18 @@ ApplicationWindow {
             if (!backend.hasFile && backend.text.length === 0
                 && backend.modifiedCount === 0 && workspace.entryPath.length > 0)
                 backend.openPath(workspace.entryPath);
+        }
+    }
+
+    Timer {
+        id: hoverTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            if (win.dialogOpen || win.showWelcome || backend.filePath.length === 0
+                || win.hoverPosition < 0)
+                return;
+            lsp.requestHover(backend.filePath, win.hoverPosition);
         }
     }
 
@@ -838,6 +918,7 @@ ApplicationWindow {
         } else if (workspace.entryPath.length > 0) {
             backend.openPath(workspace.entryPath);
         }
+        win.loadingEditor = false;
     }
 
     Component.onDestruction: highlighter.detach()

@@ -155,6 +155,7 @@ bool Backend::openPath(const QString &path) {
         m_tabs->refresh(0);
         setMessage(tr("Opened %1").arg(info.fileName()));
         refreshCurrent(true);
+        emit documentOpened(canonical, contents);
         emit modifiedCountChanged();
         return true;
     }
@@ -215,11 +216,17 @@ bool Backend::saveAs(const QUrl &url) {
         return false;
     }
 
+    const QString oldPath = document->filePath;
     document->filePath = path;
     document->savedText = document->text;
     refreshModified();
     setMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
     emit documentChanged();
+    if (oldPath != path) {
+        if (!oldPath.isEmpty())
+            emit documentClosed(oldPath);
+        emit documentOpened(path, document->text);
+    }
     emit saved();
     return true;
 }
@@ -264,11 +271,14 @@ void Backend::closeAt(int index) {
     if (index < 0 || index >= m_documents.size())
         return;
 
+    const QString closedPath = m_documents.at(index).filePath;
     const bool active = index == m_current;
     const int oldCurrent = m_current;
     m_tabs->beginRemove(index);
     m_documents.removeAt(index);
     m_tabs->endRemove();
+    if (!closedPath.isEmpty())
+        emit documentClosed(closedPath);
 
     if (m_documents.isEmpty()) {
         m_current = -1;
@@ -307,16 +317,24 @@ void Backend::closeCurrent() {
 
 void Backend::discardAllChanges() {
     bool currentChanged = false;
+    QStringList changedPaths;
     for (int i = 0; i < m_documents.size(); ++i) {
         Document &document = m_documents[i];
         if (!document.modified())
             continue;
+        if (!document.filePath.isEmpty())
+            changedPaths.append(document.filePath);
         document.text = document.savedText;
         document.cursorPosition = qBound(0, document.cursorPosition, document.text.size());
         if (i == m_current)
             currentChanged = true;
     }
     m_tabs->refreshAll();
+    for (const QString &path : changedPaths) {
+        const int index = indexOfPath(path);
+        if (index >= 0)
+            emit documentTextChanged(path, m_documents.at(index).text);
+    }
     emit modifiedCountChanged();
     if (currentChanged) {
         emit textChanged();
@@ -370,6 +388,8 @@ void Backend::setText(const QString &text) {
     document->text = text;
     emit textChanged();
     refreshModified();
+    if (!document->filePath.isEmpty())
+        emit documentTextChanged(document->filePath, text);
 }
 
 void Backend::setCursorPosition(int position) {
@@ -408,6 +428,8 @@ void Backend::insertDocument(const Document &document) {
     m_documents.append(document);
     m_tabs->endInsert();
     setCurrentIndex(row);
+    if (!document.filePath.isEmpty())
+        emit documentOpened(document.filePath, document.text);
 }
 
 void Backend::setCurrentIndex(int index) {

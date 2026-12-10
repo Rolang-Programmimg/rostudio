@@ -37,16 +37,17 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Still to add to this area: new/rename/delete in the tree, tab reordering,
   and a recent-projects list.
 
-## Step 3 — language intelligence
+## Step 3 — language intelligence (core done)
 
-- Spawn one `rolang lsp` per workspace over stdio, with document sync,
-  cancellation, restart, and a status indicator.
-- Show diagnostics inline and in a Problems panel; click a problem to jump to
-  its range.
+- Spawn one `rolang lsp` per workspace over stdio, with full document sync,
+  restart, and a live status indicator.
+- Show diagnostics inline and in a collapsible Problems panel; click a problem
+  to open the file and place the cursor.
 - Hover information in a themed popup.
-- Grow RoLang's LSP with completion, signature help, go-to-definition,
-  find-references, rename, document/workspace symbols, and code actions.
-- Add completion UI, parameter hints, and import suggestions.
+- Still to grow in RoLang's LSP: completion, signature help,
+  go-to-definition, find-references, rename, document/workspace symbols, and
+  code actions. Those need editor UI for completion lists, parameter hints,
+  and navigation history.
 
 ## Step 4 — run, check, format, build
 

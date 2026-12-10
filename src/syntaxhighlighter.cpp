@@ -96,6 +96,19 @@ void RoHighlighter::rebuildFormats() {
     m_formats.errorBuiltin = charFormat(red, true);
     m_formats.operatorFormat = charFormat(muted.isValid() ? muted : foreground);
     m_formats.placeholder = charFormat(yellow, true);
+
+    m_formats.diagnostic = QTextCharFormat();
+    m_formats.diagnostic.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+    m_formats.diagnostic.setUnderlineColor(red);
+    m_formats.diagnostic.setForeground(red);
+    QColor diagnosticBackground = red;
+    diagnosticBackground.setAlpha(60);
+    m_formats.diagnostic.setBackground(diagnosticBackground);
+}
+
+void RoHighlighter::setDiagnostics(const QVector<LspDiagnostic> &diagnostics) {
+    m_diagnostics = diagnostics;
+    rehighlight();
 }
 
 void RoHighlighter::highlightBlock(const QString &text) {
@@ -223,6 +236,28 @@ void RoHighlighter::highlightBlock(const QString &text) {
         setFormat(span.start, span.length, m_formats.string);
     for (const Span &span : comments)
         setFormat(span.start, span.length, m_formats.comment);
+
+    const int blockNumber = currentBlock().blockNumber();
+    for (const LspDiagnostic &diagnostic : m_diagnostics) {
+        if (blockNumber < diagnostic.startLine || blockNumber > diagnostic.endLine)
+            continue;
+        int start = blockNumber == diagnostic.startLine ? diagnostic.startCharacter : 0;
+        int end = blockNumber == diagnostic.endLine ? diagnostic.endCharacter : text.length();
+        start = qBound(0, start, text.length());
+        end = qBound(start, end, text.length());
+        if (end == start)
+            end = qMin(text.length(), start + 1);
+        // rolang reports a one-character position for most checker failures.
+        // Paint the whole token around it so the error is visible on screen.
+        while (start > 0
+               && (text.at(start - 1).isLetterOrNumber() || text.at(start - 1) == u'_'))
+            --start;
+        while (end < text.length()
+               && (text.at(end).isLetterOrNumber() || text.at(end) == u'_'))
+            ++end;
+        if (end > start)
+            setFormat(start, end - start, m_formats.diagnostic);
+    }
 }
 
 Highlighter::Highlighter(Theme *theme, QObject *parent) : QObject(parent), m_theme(theme) {}
@@ -234,9 +269,17 @@ void Highlighter::attach(QQuickTextDocument *document) {
         return;
     m_highlighter.reset();
     m_document = document;
-    if (m_document && m_theme)
+    if (m_document && m_theme) {
         m_highlighter = std::make_unique<RoHighlighter>(m_document->textDocument(), m_theme);
+        m_highlighter->setDiagnostics(m_diagnostics);
+    }
     emit documentChanged();
+}
+
+void Highlighter::setDiagnostics(const QVector<LspDiagnostic> &diagnostics) {
+    m_diagnostics = diagnostics;
+    if (m_highlighter)
+        m_highlighter->setDiagnostics(diagnostics);
 }
 
 void Highlighter::detach() {

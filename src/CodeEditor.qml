@@ -27,6 +27,14 @@ Item {
     clip: true
 
     signal edited()
+    signal hoverMoved(int position, real x, real y)
+    signal hoverExited()
+
+    function positionAtView(x, y) {
+        if (x < gutter.width)
+            return -1;
+        return editor.positionAt(x - gutter.width + scroll.contentX, y + scroll.contentY);
+    }
 
     function lineAt(position) {
         let line = 1;
@@ -163,6 +171,18 @@ Item {
             color: theme.colors.muted || theme.foreground
             horizontalAlignment: Text.AlignRight
         }
+    }
+
+    HoverHandler {
+        id: hover
+        onPointChanged: {
+            const position = root.positionAtView(point.position.x, point.position.y);
+            if (position >= 0)
+                root.hoverMoved(position, point.position.x, point.position.y);
+            else
+                root.hoverExited();
+        }
+        onHoveredChanged: if (!hovered) root.hoverExited()
     }
 
     Flickable {

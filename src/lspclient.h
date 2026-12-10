@@ -1,0 +1,100 @@
+#pragma once
+
+#include <QAbstractItemModel>
+#include <QByteArray>
+#include <QJsonObject>
+#include <QHash>
+#include <QObject>
+#include <QProcess>
+#include <QStringList>
+#include <QVector>
+
+#include "diagnostics.h"
+
+class Backend;
+class DiagnosticsModel;
+class Workspace;
+
+// The IDE side of `rolang lsp`: one server per workspace, full-text document
+// sync, diagnostics, and hover. It never blocks the window on the server.
+class LspClient : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
+    Q_PROPERTY(QString hoverText READ hoverText NOTIFY hoverChanged)
+    Q_PROPERTY(int diagnosticCount READ diagnosticCount NOTIFY diagnosticsChanged)
+    Q_PROPERTY(QAbstractItemModel *problems READ problems CONSTANT)
+
+public:
+    explicit LspClient(Backend *backend, Workspace *workspace, QObject *parent = nullptr);
+    ~LspClient() override;
+
+    // Tests point this at a small fake server instead of a real rolang.
+    void setServerCommand(const QString &program, const QStringList &arguments = {});
+
+    bool isRunning() const;
+    QString status() const { return m_status; }
+    QString statusText() const;
+    QString hoverText() const { return m_hoverText; }
+    int diagnosticCount() const { return m_diagnostics.size(); }
+    QAbstractItemModel *problems() const;
+    QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
+
+    Q_INVOKABLE void start();
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void restart();
+    Q_INVOKABLE void requestHover(const QString &path, int position);
+    Q_INVOKABLE void clearHover();
+    Q_INVOKABLE void revealProblem(int row);
+
+signals:
+    void statusChanged();
+    void hoverChanged();
+    void diagnosticsChanged();
+    void revealPosition(int position);
+
+private:
+    struct DocumentState {
+        QString text;
+        int version = 0;
+        bool opened = false;
+    };
+
+    void setStatus(const QString &status, const QString &error = {});
+    void readMessages();
+    void dispatch(const QJsonObject &message);
+    void handleResponse(const QJsonObject &message);
+    void handleDiagnostics(const QJsonObject &params);
+    int sendRequest(const QString &method, const QJsonObject &params);
+    void sendNotification(const QString &method, const QJsonObject &params);
+    void send(const QJsonObject &message);
+    void openDocument(const QString &path, DocumentState &document);
+    void changeDocument(const QString &path, DocumentState &document);
+    void closeDocument(const QString &path);
+    void rebuildDiagnostics();
+    void clearDiagnosticsFor(const QString &path);
+    static QString normalizedPath(const QString &path);
+    static QString uriFor(const QString &path);
+    static QString pathForUri(const QString &uri);
+    static int positionFor(const QString &text, int line, int character);
+    static void lineAndCharacter(const QString &text, int position, int *line, int *character);
+
+    Backend *m_backend = nullptr;
+    Workspace *m_workspace = nullptr;
+    QProcess *m_process = nullptr;
+    DiagnosticsModel *m_problems = nullptr;
+    QVector<LspDiagnostic> m_diagnostics;
+    QHash<QString, QVector<LspDiagnostic>> m_byPath;
+    QHash<QString, DocumentState> m_documents;
+    QByteArray m_input;
+    QString m_program;
+    QStringList m_arguments;
+    QString m_status = "off";
+    QString m_error;
+    QString m_hoverText;
+    int m_nextId = 1;
+    int m_initializeId = -1;
+    int m_hoverRequestId = -1;
+    bool m_ready = false;
+    bool m_stopping = false;
+};

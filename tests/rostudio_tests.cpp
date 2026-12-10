@@ -21,6 +21,7 @@
 
 #include "backend.h"
 #include "filepicker.h"
+#include "lspclient.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
 #include "translator.h"
@@ -331,6 +332,8 @@ private slots:
         const QModelIndex source = workspace.model()->index(dir.filePath("src"));
         QVERIFY(source.isValid());
         QVERIFY(workspace.isDirectory(source));
+        workspace.prefetch(source);
+        QTRY_COMPARE(workspace.model()->rowCount(source), 2);
         const QModelIndex file = workspace.model()->index(dir.filePath("src/main.ro"));
         QVERIFY(file.isValid());
         workspace.activateIndex(file);
@@ -678,17 +681,83 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    void windowLoadsAndAnswersTheKeyboard() {
-        // A temp language and theme, so the test never depends on the desktop's.
+    void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
+        const QString file = dir.filePath("lsp.ro");
+        QVERIFY(write(file, "let bad := 1;\n"));
+
+        Backend backend;
+        Workspace workspace;
+        LspClient lsp(&backend, &workspace);
+        lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
+        QVERIFY(backend.openPath(file));
+        QSignalSpy diagnostics(&lsp, &LspClient::diagnosticsChanged);
+        lsp.start();
+
+        QTRY_COMPARE(lsp.status(), QString("ready"));
+        QTRY_COMPARE(lsp.diagnosticCount(), 1);
+        QVERIFY(diagnostics.count() > 0);
+        QCOMPARE(lsp.diagnosticsForPath(file).size(), 1);
+        QCOMPARE(lsp.problems()->rowCount(), 1);
+        QCOMPARE(lsp.problems()->index(0, 0).data(Qt::DisplayRole).toString(),
+                 QString("fake: this document has a problem"));
+
+        lsp.requestHover(file, 4);
+        QTRY_VERIFY(!lsp.hoverText().isEmpty());
+        QVERIFY(lsp.hoverText().contains("build-> greet"));
+        QVERIFY(!lsp.hoverText().contains("```"));
+
+        lsp.revealProblem(0);
+        QCOMPARE(backend.cursorPosition(), 0);
+
+        lsp.stop();
+        QTRY_COMPARE(lsp.status(), QString("off"));
+        QCOMPARE(lsp.diagnosticCount(), 0);
+    }
+
+    void syntaxHighlighterUnderlinesDiagnostics() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QTextDocument document;
+        document.setPlainText("let bad := 1;\n");
+        RoHighlighter highlighter(&document, &theme);
+
+        LspDiagnostic diagnostic;
+        diagnostic.startLine = 0;
+        diagnostic.startCharacter = 4;
+        diagnostic.endLine = 0;
+        diagnostic.endCharacter = 7;
+        diagnostic.message = "bad name";
+        highlighter.setDiagnostics({diagnostic});
+        highlighter.rehighlight();
+
+        bool underlined = false;
+        if (auto *layout = document.findBlockByNumber(0).layout()) {
+            for (const QTextLayout::FormatRange &range : layout->formats())
+                if (range.start <= 4 && range.start + range.length > 4
+                    && range.format.underlineStyle() == QTextCharFormat::WaveUnderline)
+                    underlined = true;
+        }
+        QVERIFY(underlined);
+    }
+
+    void windowShowsHoverAndProblems() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("hover.ro");
+        QVERIFY(write(file, "let bad := 1;\n"));
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         FakeFilePicker picker;
         Workspace workspace(&picker);
         Backend backend(&picker);
-        QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
         Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
+        QVERIFY(backend.openPath(file));
+        lsp.start();
+        QTRY_COMPARE(lsp.status(), QString("ready"));
+        QTRY_COMPARE(lsp.diagnosticCount(), 1);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -700,6 +769,95 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        lsp.requestHover(file, 4);
+        QTRY_VERIFY(!lsp.hoverText().isEmpty());
+        auto *hoverCard = item(window->contentItem(), "hoverCard");
+        QVERIFY(hoverCard);
+        QTRY_VERIFY(hoverCard->property("visible").toBool());
+
+        QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *problems = item(window->contentItem(), "problemsPanel");
+        QVERIFY(problems);
+        QTRY_VERIFY(problems->property("expanded").toBool());
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        lsp.stop();
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void windowLoadsAFileOpenedBeforeTheEngine() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("initial.ro");
+        write(file, "let initial := 1;\n");
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        QVERIFY(backend.openPath(file));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *editor = item(window->contentItem(), "editor");
+        QVERIFY(editor);
+        QCOMPARE(backend.text(), QString("let initial := 1;\n"));
+        QCOMPARE(editor->property("text").toString(), QString("let initial := 1;\n"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void windowLoadsAndAnswersTheKeyboard() {
+        // A temp language and theme, so the test never depends on the desktop's.
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

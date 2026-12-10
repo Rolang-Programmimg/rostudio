@@ -4,8 +4,11 @@
 #include <QQuickTextDocument>
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
+#include <QVector>
 
 #include <memory>
+
+#include "diagnostics.h"
 
 class QQuickTextDocument;
 class Theme;
@@ -19,6 +22,8 @@ class RoHighlighter : public QSyntaxHighlighter {
 
 public:
     explicit RoHighlighter(QTextDocument *document, Theme *theme);
+
+    void setDiagnostics(const QVector<LspDiagnostic> &diagnostics);
 
 protected:
     void highlightBlock(const QString &text) override;
@@ -37,10 +42,12 @@ private:
         QTextCharFormat errorBuiltin;
         QTextCharFormat operatorFormat;
         QTextCharFormat placeholder;
+        QTextCharFormat diagnostic;
     };
 
     void rebuildFormats();
     Formats m_formats;
+    QVector<LspDiagnostic> m_diagnostics;
     Theme *m_theme = nullptr;
 };
 
@@ -58,6 +65,7 @@ public:
 
     Q_INVOKABLE void attach(QQuickTextDocument *document);
     Q_INVOKABLE void detach();
+    void setDiagnostics(const QVector<LspDiagnostic> &diagnostics);
 
 signals:
     void documentChanged();
@@ -65,5 +73,6 @@ signals:
 private:
     Theme *m_theme = nullptr;
     QQuickTextDocument *m_document = nullptr;
+    QVector<LspDiagnostic> m_diagnostics;
     std::unique_ptr<RoHighlighter> m_highlighter;
 };

@@ -89,6 +89,11 @@ QModelIndex Workspace::indexForPath(const QString &path) const {
     return m_rootPath.isEmpty() ? QModelIndex() : m_model->index(path);
 }
 
+void Workspace::prefetch(const QModelIndex &index) {
+    if (index.isValid() && m_model->isDir(index) && m_model->canFetchMore(index))
+        m_model->fetchMore(index);
+}
+
 void Workspace::activateIndex(const QModelIndex &index) {
     if (!index.isValid() || isDirectory(index))
         return;
@@ -143,6 +148,7 @@ void Workspace::applyProject(const QString &root) {
     }
 
     m_model->setRootPath(path);
+    m_model->fetchMore(m_model->index(path));
     setMessage(QString());
     emit projectChanged();
 }

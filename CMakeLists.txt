@@ -24,10 +24,15 @@ target_compile_options(rostudio_core PUBLIC -Wall -Wextra)
 add_executable(rostudio src/main.cpp src/resources.qrc)
 target_link_libraries(rostudio PRIVATE rostudio_core)
 
+# A minimal stdio LSP server, used only by rostudio_tests.
+add_executable(fake_lsp tests/fake_lsp.cpp)
+target_link_libraries(fake_lsp PRIVATE Qt6::Core)
+
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
 add_executable(rostudio_tests tests/rostudio_tests.cpp src/resources.qrc)
 target_link_libraries(rostudio_tests PRIVATE rostudio_core Qt6::Test)
+add_dependencies(rostudio_tests fake_lsp)
 add_test(NAME rostudio_tests COMMAND rostudio_tests)
 set_tests_properties(rostudio_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

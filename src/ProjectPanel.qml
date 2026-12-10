@@ -20,6 +20,9 @@ Rectangle {
     function reveal(path) {
         if (path.length === 0)
             return;
+        const slash = path.lastIndexOf("/");
+        if (slash > 0)
+            workspace.prefetch(workspace.indexForPath(path.substring(0, slash)));
         const index = workspace.indexForPath(path);
         if (workspace.pathForIndex(index).length === 0)
             return;
@@ -131,6 +134,9 @@ Rectangle {
             rowHeightProvider: function(row) {
                 return 26;
             }
+            onExpanded: function(row, depth) {
+                workspace.prefetch(tree.index(row, 0));
+            }
 
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
@@ -157,7 +163,7 @@ Rectangle {
                 }
 
                 onClicked: {
-                    const index = tree.modelIndex(row, 0);
+                    const index = tree.index(row, 0);
                     if (workspace.isDirectory(index))
                         tree.toggleExpanded(row);
                     else
