@@ -140,6 +140,18 @@ void PortalFilePicker::saveFile(const QUrl &suggestedUrl) {
     requestFile(QStringLiteral("SaveFile"), tr("Save RoLang File"), options, Action::Save);
 }
 
+void PortalFilePicker::openFolder() {
+    QVariantMap options;
+    options.insert(QStringLiteral("accept_label"), tr("Open"));
+    options.insert(QStringLiteral("modal"), true);
+    options.insert(QStringLiteral("multiple"), false);
+    options.insert(QStringLiteral("directory"), true);
+    options.insert(QStringLiteral("current_folder"),
+                   portalPathBytes(QStandardPaths::writableLocation(QStandardPaths::HomeLocation)));
+
+    requestFile(QStringLiteral("OpenFile"), tr("Open Project Folder"), options, Action::Folder);
+}
+
 bool PortalFilePicker::connectToRequestPath(const QString &path) {
     m_pendingPath = path;
     return QDBusConnection::sessionBus().connect(
@@ -253,6 +265,8 @@ void PortalFilePicker::handleResponse(uint response, const QVariantMap &results)
         emit openSelected(url);
     else if (action == Action::Save)
         emit saveSelected(url);
+    else if (action == Action::Folder)
+        emit folderSelected(url);
 }
 
 void PortalFilePicker::clearPending() {

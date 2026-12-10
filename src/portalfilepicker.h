@@ -18,6 +18,7 @@ public:
 
     void openFile() override;
     void saveFile(const QUrl &suggestedUrl) override;
+    void openFolder() override;
 
 private slots:
     void handleResponse(uint response, const QVariantMap &results);
@@ -26,7 +27,8 @@ private:
     enum class Action {
         None,
         Open,
-        Save
+        Save,
+        Folder
     };
 
     void requestFile(const QString &method, const QString &title, QVariantMap options, Action action);

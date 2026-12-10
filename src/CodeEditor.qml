@@ -9,6 +9,8 @@ Item {
 
     property alias text: editor.text
     property alias cursorPosition: editor.cursorPosition
+    property alias contentX: scroll.contentX
+    property alias contentY: scroll.contentY
     property alias readOnly: editor.readOnly
     readonly property alias textDocument: editor.textDocument
     readonly property bool editorActiveFocus: editor.activeFocus

@@ -10,6 +10,14 @@
 #include "filepicker.h"
 
 Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
+    m_tabs = new DocumentListModel(&m_documents, this);
+
+    Document document;
+    document.untitledNumber = m_nextUntitled++;
+    m_documents.append(document);
+    m_current = 0;
+    m_tabs->setCurrent(0);
+
     if (!m_picker)
         return;
     connect(m_picker, &FilePicker::openSelected, this, [this](const QUrl &url) { openFile(url); });
@@ -20,12 +28,78 @@ Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picke
     });
 }
 
+Document *Backend::current() {
+    if (m_current < 0 || m_current >= m_documents.size())
+        return nullptr;
+    return &m_documents[m_current];
+}
+
+const Document *Backend::current() const {
+    if (m_current < 0 || m_current >= m_documents.size())
+        return nullptr;
+    return &m_documents[m_current];
+}
+
+QString Backend::filePath() const {
+    const Document *document = current();
+    return document ? document->filePath : QString();
+}
+
 QString Backend::fileName() const {
-    return m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).fileName();
+    const QString path = filePath();
+    return path.isEmpty() ? QString() : QFileInfo(path).fileName();
+}
+
+QString Backend::displayName() const {
+    const Document *document = current();
+    return document ? displayNameFor(*document) : tr("Untitled");
 }
 
 QString Backend::directory() const {
-    return m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+    const QString path = filePath();
+    return path.isEmpty() ? QString() : QFileInfo(path).absolutePath();
+}
+
+QString Backend::text() const {
+    const Document *document = current();
+    return document ? document->text : QString();
+}
+
+bool Backend::modified() const {
+    const Document *document = current();
+    return document && document->modified();
+}
+
+bool Backend::hasFile() const {
+    const Document *document = current();
+    return document && !document->filePath.isEmpty();
+}
+
+int Backend::cursorPosition() const {
+    const Document *document = current();
+    return document ? document->cursorPosition : 0;
+}
+
+qreal Backend::scrollX() const {
+    const Document *document = current();
+    return document ? document->scrollX : 0;
+}
+
+qreal Backend::scrollY() const {
+    const Document *document = current();
+    return document ? document->scrollY : 0;
+}
+
+int Backend::modifiedCount() const {
+    int count = 0;
+    for (const Document &document : m_documents)
+        if (document.modified())
+            ++count;
+    return count;
+}
+
+QAbstractItemModel *Backend::tabs() const {
+    return m_tabs;
 }
 
 bool Backend::openPath(const QString &path) {
@@ -51,15 +125,42 @@ bool Backend::openPath(const QString &path) {
     }
 
     QStringDecoder decoder(QStringDecoder::Utf8);
-    const QString text = decoder(bytes);
+    const QString contents = decoder(bytes);
     if (decoder.hasError()) {
         setMessage(tr("Could not open %1: the file is not valid UTF-8.").arg(info.fileName()), true);
         return false;
     }
 
-    replaceDocument(text, info.absoluteFilePath());
+    const QString canonical = info.canonicalFilePath();
+    for (int i = 0; i < m_documents.size(); ++i) {
+        if (m_documents.at(i).filePath == canonical) {
+            activate(i);
+            setMessage(tr("Opened %1").arg(info.fileName()));
+            return true;
+        }
+    }
+
+    Document document;
+    document.filePath = canonical;
+    document.text = contents;
+    document.savedText = contents;
+
+    // A first file replaces the empty untitled tab rather than leaving a blank
+    // tab beside it.
+    if (m_documents.size() == 1 && m_documents.first().filePath.isEmpty()
+        && m_documents.first().text.isEmpty() && !m_documents.first().modified()) {
+        m_documents[0] = document;
+        m_current = 0;
+        m_tabs->setCurrent(0);
+        m_tabs->refresh(0);
+        setMessage(tr("Opened %1").arg(info.fileName()));
+        refreshCurrent(true);
+        emit modifiedCountChanged();
+        return true;
+    }
+
     setMessage(tr("Opened %1").arg(info.fileName()));
-    emit loaded();
+    insertDocument(document);
     return true;
 }
 
@@ -70,14 +171,26 @@ bool Backend::openFile(const QUrl &url) {
 }
 
 bool Backend::save() {
-    if (!hasFile()) {
+    Document *document = current();
+    if (!document) {
+        newDocument();
+        document = current();
+    }
+    if (!document) {
         saveDialog();
         return false;
     }
-    return saveAs(QUrl::fromLocalFile(m_filePath));
+    if (document->filePath.isEmpty()) {
+        saveDialog();
+        return false;
+    }
+    return saveAs(QUrl::fromLocalFile(document->filePath));
 }
 
 bool Backend::saveAs(const QUrl &url) {
+    Document *document = current();
+    if (!document)
+        return false;
     if (!url.isLocalFile()) {
         setMessage(tr("Could not save: the chosen location is not a local file."), true);
         emit saveFailed();
@@ -95,16 +208,16 @@ bool Backend::saveAs(const QUrl &url) {
         return false;
     }
 
-    const QByteArray bytes = m_text.toUtf8();
+    const QByteArray bytes = document->text.toUtf8();
     if (file.write(bytes) != bytes.size() || !file.commit()) {
         setMessage(tr("Could not save %1: %2").arg(QFileInfo(path).fileName(), file.errorString()), true);
         emit saveFailed();
         return false;
     }
 
-    m_filePath = path;
-    m_savedText = m_text;
-    updateModified();
+    document->filePath = path;
+    document->savedText = document->text;
+    refreshModified();
     setMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
     emit documentChanged();
     emit saved();
@@ -124,43 +237,205 @@ void Backend::saveDialog() {
         setMessage(tr("No file chooser is available."), true);
         return;
     }
-    const QString suggested = hasFile() ? m_filePath : QDir::homePath() + "/untitled.ro";
+    if (!current())
+        newDocument();
+    const QString suggested = hasFile() ? filePath() : QDir::homePath() + "/untitled.ro";
     m_picker->saveFile(QUrl::fromLocalFile(suggested));
 }
 
 void Backend::newDocument() {
-    replaceDocument(QString(), QString());
-    setMessage(QString());
-    emit loaded();
+    if (m_documents.size() == 1 && m_documents.first().filePath.isEmpty()
+        && m_documents.first().text.isEmpty() && !m_documents.first().modified()) {
+        m_documents[0].cursorPosition = 0;
+        refreshCurrent(true);
+        return;
+    }
+
+    Document document;
+    document.untitledNumber = m_nextUntitled++;
+    insertDocument(document);
+}
+
+void Backend::activate(int index) {
+    setCurrentIndex(index);
+}
+
+void Backend::closeAt(int index) {
+    if (index < 0 || index >= m_documents.size())
+        return;
+
+    const bool active = index == m_current;
+    const int oldCurrent = m_current;
+    m_tabs->beginRemove(index);
+    m_documents.removeAt(index);
+    m_tabs->endRemove();
+
+    if (m_documents.isEmpty()) {
+        m_current = -1;
+        m_tabs->setCurrent(-1);
+        emit currentIndexChanged();
+        emit documentChanged();
+        emit textChanged();
+        emit modifiedChanged();
+        emit cursorPositionChanged();
+        emit scrollPositionChanged();
+        emit modifiedCountChanged();
+        emit loaded();
+        return;
+    }
+
+    if (index < oldCurrent)
+        --m_current;
+    else if (active)
+        m_current = qMin(index, m_documents.size() - 1);
+
+    m_tabs->setCurrent(m_current);
+    m_tabs->refreshAll();
+    if (m_current != oldCurrent || active)
+        emit currentIndexChanged();
+
+    if (active) {
+        refreshCurrent(true);
+    } else {
+        emit modifiedCountChanged();
+    }
+}
+
+void Backend::closeCurrent() {
+    closeAt(m_current);
+}
+
+void Backend::discardAllChanges() {
+    bool currentChanged = false;
+    for (int i = 0; i < m_documents.size(); ++i) {
+        Document &document = m_documents[i];
+        if (!document.modified())
+            continue;
+        document.text = document.savedText;
+        document.cursorPosition = qBound(0, document.cursorPosition, document.text.size());
+        if (i == m_current)
+            currentChanged = true;
+    }
+    m_tabs->refreshAll();
+    emit modifiedCountChanged();
+    if (currentChanged) {
+        emit textChanged();
+        emit modifiedChanged();
+        emit cursorPositionChanged();
+        emit loaded();
+    }
+}
+
+int Backend::firstModifiedIndex() const {
+    for (int i = 0; i < m_documents.size(); ++i)
+        if (m_documents.at(i).modified())
+            return i;
+    return -1;
+}
+
+bool Backend::isModifiedAt(int index) const {
+    return index >= 0 && index < m_documents.size() && m_documents.at(index).modified();
+}
+
+QString Backend::displayNameAt(int index) const {
+    return index >= 0 && index < m_documents.size() ? displayNameFor(m_documents.at(index)) : QString();
+}
+
+QStringList Backend::openPaths() const {
+    QStringList paths;
+    for (const Document &document : m_documents)
+        if (!document.filePath.isEmpty())
+            paths.append(document.filePath);
+    return paths;
+}
+
+int Backend::indexOfPath(const QString &path) const {
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    for (int i = 0; i < m_documents.size(); ++i)
+        if (m_documents.at(i).filePath == absolute)
+            return i;
+    return -1;
 }
 
 void Backend::setText(const QString &text) {
-    if (text == m_text)
+    Document *document = current();
+    if (!document) {
+        Document fresh;
+        fresh.untitledNumber = m_nextUntitled++;
+        insertDocument(fresh);
+        document = current();
+    }
+    if (!document || document->text == text)
         return;
-    m_text = text;
-    updateModified();
+    document->text = text;
     emit textChanged();
+    refreshModified();
+}
+
+void Backend::setCursorPosition(int position) {
+    Document *document = current();
+    if (!document)
+        return;
+    const int clamped = qBound(0, position, document->text.size());
+    if (document->cursorPosition == clamped)
+        return;
+    document->cursorPosition = clamped;
+    emit cursorPositionChanged();
+}
+
+void Backend::setScrollPosition(qreal x, qreal y) {
+    Document *document = current();
+    if (!document)
+        return;
+    if (qFuzzyCompare(document->scrollX, x) && qFuzzyCompare(document->scrollY, y))
+        return;
+    document->scrollX = x;
+    document->scrollY = y;
+    emit scrollPositionChanged();
 }
 
 void Backend::clearMessage() {
     setMessage(QString());
 }
 
-void Backend::replaceDocument(const QString &text, const QString &path) {
-    m_text = text;
-    m_savedText = text;
-    m_filePath = path;
-    updateModified();
-    emit documentChanged();
-    emit textChanged();
+void Backend::reportMessage(const QString &text, bool error) {
+    setMessage(text, error);
 }
 
-void Backend::updateModified() {
-    const bool modified = m_text != m_savedText;
-    if (modified == m_modified)
+void Backend::insertDocument(const Document &document) {
+    const int row = m_documents.size();
+    m_tabs->beginInsert(row);
+    m_documents.append(document);
+    m_tabs->endInsert();
+    setCurrentIndex(row);
+}
+
+void Backend::setCurrentIndex(int index) {
+    if (index < 0 || index >= m_documents.size() || index == m_current)
         return;
-    m_modified = modified;
+    m_current = index;
+    m_tabs->setCurrent(index);
+    emit currentIndexChanged();
+    refreshCurrent(true);
+}
+
+void Backend::refreshCurrent(bool reloadEditor) {
+    if (m_current >= 0)
+        m_tabs->refresh(m_current);
+    emit documentChanged();
+    emit textChanged();
     emit modifiedChanged();
+    emit cursorPositionChanged();
+    emit scrollPositionChanged();
+    if (reloadEditor)
+        emit loaded();
+}
+
+void Backend::refreshModified() {
+    if (m_current >= 0)
+        m_tabs->refresh(m_current);
+    emit modifiedChanged();
+    emit modifiedCountChanged();
 }
 
 void Backend::setMessage(const QString &text, bool error) {

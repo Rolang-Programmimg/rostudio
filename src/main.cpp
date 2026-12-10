@@ -1,5 +1,6 @@
-// rostudio — one line on what it does.
+// rostudio — a focused, native IDE for RoLang.
 
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -7,6 +8,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTimer>
 #include <QUrl>
 
@@ -15,11 +17,13 @@
 #include "syntaxhighlighter.h"
 #include "theme.h"
 #include "translator.h"
+#include "workspace.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("rostudio");
-    app.setApplicationVersion("0.1.0");
+    app.setOrganizationName("RoStudio");
+    app.setApplicationVersion("0.2.0");
 
     // Matches the window to rostudio.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -36,25 +40,76 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     PortalFilePicker picker;
+    Workspace workspace(&picker);
     Backend backend(&picker);
     Highlighter highlighter(&theme);
+    QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
+
+    QSettings settings;
+
+    // Persist on change, not only on a clean exit: a snapshot manager or a
+    // crash should still leave the last workspace recoverable.
+    auto saveSession = [&backend, &workspace, &settings] {
+        settings.setValue(QStringLiteral("session/project"), workspace.rootPath());
+        settings.setValue(QStringLiteral("session/files"), backend.openPaths());
+        settings.setValue(QStringLiteral("session/current"), backend.filePath());
+        settings.sync();
+    };
+    QObject::connect(&workspace, &Workspace::projectChanged, &app, saveSession);
+    QObject::connect(&backend, &Backend::documentChanged, &app, saveSession);
+    QObject::connect(&backend, &Backend::currentIndexChanged, &app, saveSession);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, saveSession);
 
     // `rostudio file.ro` opens the file before the window appears, so it is
     // there on the first frame instead of popping in after the welcome state.
+    // Without arguments, the last project and its named files come back.
     const QStringList arguments = app.arguments();
+    bool projectSet = false;
+    bool hadArgument = false;
     for (int i = 1; i < arguments.size(); ++i) {
         if (arguments.at(i).startsWith('-'))
             continue;
-        backend.openPath(arguments.at(i));
-        break;
+        const QFileInfo target(arguments.at(i));
+        if (target.isDir()) {
+            if (!projectSet) {
+                workspace.openFolder(target.absoluteFilePath());
+                projectSet = true;
+                hadArgument = true;
+            }
+        } else if (target.isFile()) {
+            if (!projectSet) {
+                workspace.openForFile(target.absoluteFilePath());
+                projectSet = true;
+                hadArgument = true;
+            }
+            backend.openPath(target.absoluteFilePath());
+        }
     }
+
+    if (!hadArgument) {
+        const QString root = settings.value(QStringLiteral("session/project")).toString();
+        if (!root.isEmpty() && QFileInfo(root).isDir())
+            workspace.openFolder(root);
+        const QStringList files = settings.value(QStringLiteral("session/files")).toStringList();
+        for (const QString &file : files)
+            if (QFileInfo(file).isFile())
+                backend.openPath(file);
+        const QString current = settings.value(QStringLiteral("session/current")).toString();
+        if (!current.isEmpty()) {
+            const int index = backend.indexOfPath(current);
+            if (index >= 0)
+                backend.activate(index);
+        }
+    }
+
 
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())

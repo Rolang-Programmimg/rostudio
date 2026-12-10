@@ -24,6 +24,7 @@
 #include "syntaxhighlighter.h"
 #include "theme.h"
 #include "translator.h"
+#include "workspace.h"
 
 namespace {
 
@@ -54,6 +55,7 @@ class FakeFilePicker : public FilePicker {
 public:
     int openCalls = 0;
     int saveCalls = 0;
+    int folderCalls = 0;
     QUrl suggested;
 
     void openFile() override { ++openCalls; }
@@ -61,12 +63,24 @@ public:
         ++saveCalls;
         suggested = url;
     }
+    void openFolder() override { ++folderCalls; }
 
     void chooseOpen(const QUrl &url) { emit openSelected(url); }
     void chooseSave(const QUrl &url) { emit saveSelected(url); }
+    void chooseFolder(const QUrl &url) { emit folderSelected(url); }
     void cancel() { emit canceled(); }
     void fail(const QString &message) { emit failed(message); }
 };
+
+QQuickItem *buttonWithText(QObject *root, const QString &text) {
+    for (QObject *object : root->findChildren<QObject *>()) {
+        auto *item = qobject_cast<QQuickItem *>(object);
+        if (item && item->property("text").toString() == text
+            && item->property("enabled").toBool())
+            return item;
+    }
+    return nullptr;
+}
 
 QColor colorAt(const QTextBlock &block, int position) {
     QColor result;
@@ -291,6 +305,112 @@ private slots:
 
         picker.cancel();
         QCOMPARE(canceled.count(), 1);
+    }
+
+    void workspaceFindsAProjectAndRequestsFiles() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("src"));
+        QVERIFY(write(dir.filePath("rolang.toml"),
+                      "name = \"demo\"\nversion = \"1.0.0\"\nentry = \"src/main.ro\"\n"));
+        QVERIFY(write(dir.filePath("src/main.ro"), "stack->main() {\n}}\n"));
+        QVERIFY(write(dir.filePath("src/lib.ro"), "build-> helper() {\n}}\n"));
+
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        QSignalSpy requested(&workspace, &Workspace::fileRequested);
+
+        QVERIFY(workspace.openFolder(dir.path()));
+        QCOMPARE(workspace.name(), QString("demo"));
+        QCOMPARE(workspace.rootPath(), QFileInfo(dir.path()).canonicalFilePath());
+        QCOMPARE(workspace.manifestPath(), dir.filePath("rolang.toml"));
+        QCOMPARE(workspace.entryPath(), dir.filePath("src/main.ro"));
+        QVERIFY(workspace.hasManifest());
+        QVERIFY(workspace.rootIndex().isValid());
+        QTRY_VERIFY(workspace.model()->rowCount(workspace.rootIndex()) >= 2);
+
+        const QModelIndex source = workspace.model()->index(dir.filePath("src"));
+        QVERIFY(source.isValid());
+        QVERIFY(workspace.isDirectory(source));
+        const QModelIndex file = workspace.model()->index(dir.filePath("src/main.ro"));
+        QVERIFY(file.isValid());
+        workspace.activateIndex(file);
+        QCOMPARE(requested.count(), 1);
+        QCOMPARE(requested.first().first().toString(), dir.filePath("src/main.ro"));
+
+        // A file outside a manifest still gives the tree a useful root.
+        Workspace loose(&picker);
+        QVERIFY(loose.openForFile(dir.filePath("src/lib.ro")));
+        QCOMPARE(loose.rootPath(), QFileInfo(dir.path()).canonicalFilePath());
+
+        workspace.openFolderDialog();
+        QCOMPARE(picker.folderCalls, 1);
+        picker.chooseFolder(QUrl::fromLocalFile(dir.path()));
+        QCOMPARE(workspace.name(), QString("demo"));
+    }
+
+    void backendKeepsOneStatePerTab() {
+        QTemporaryDir dir;
+        const QString a = dir.filePath("a.ro");
+        const QString b = dir.filePath("b.ro");
+        QVERIFY(write(a, "let a := 1;\n"));
+        QVERIFY(write(b, "let b := 2;\n"));
+
+        Backend backend;
+        QVERIFY(backend.openPath(a));
+        QVERIFY(backend.openPath(b));
+        QCOMPARE(backend.tabCount(), 2);
+        QCOMPARE(backend.currentIndex(), 1);
+        QCOMPARE(backend.displayName(), QString("b.ro"));
+
+        const auto roles = backend.tabs()->roleNames();
+        const int fileNameRole = roles.key("fileName");
+        const int modifiedRole = roles.key("modified");
+        QCOMPARE(backend.tabs()->index(0, 0).data(fileNameRole).toString(), QString("a.ro"));
+        QCOMPARE(backend.tabs()->index(1, 0).data(fileNameRole).toString(), QString("b.ro"));
+        QVERIFY(!backend.tabs()->index(0, 0).data(modifiedRole).toBool());
+
+        // Each tab keeps its own text, cursor, and dirty state.
+        backend.activate(0);
+        QCOMPARE(backend.text(), QString("let a := 1;\n"));
+        backend.setCursorPosition(5);
+        backend.setText("let a := 3;\n");
+        QVERIFY(backend.modified());
+        QVERIFY(backend.tabs()->index(0, 0).data(modifiedRole).toBool());
+        QCOMPARE(backend.firstModifiedIndex(), 0);
+        QCOMPARE(backend.openPaths(), QStringList({a, b}));
+        QCOMPARE(backend.indexOfPath(b), 1);
+
+        backend.activate(1);
+        QCOMPARE(backend.cursorPosition(), 0);
+        QVERIFY(!backend.modified());
+        backend.activate(0);
+        QCOMPARE(backend.cursorPosition(), 5);
+        backend.setScrollPosition(12, 48);
+        backend.activate(1);
+        QCOMPARE(backend.scrollY(), 0.0);
+        backend.activate(0);
+        QCOMPARE(backend.scrollY(), 48.0);
+
+        backend.discardAllChanges();
+        QVERIFY(!backend.modified());
+        QCOMPARE(backend.text(), QString("let a := 1;\n"));
+        backend.setText("let a := 4;\n");
+        QVERIFY(backend.modified());
+
+        backend.closeAt(0);
+        QCOMPARE(backend.tabCount(), 1);
+        QCOMPARE(backend.displayName(), QString("b.ro"));
+        QVERIFY(!backend.modified());
+
+        backend.closeAt(0);
+        QCOMPARE(backend.tabCount(), 0);
+        QCOMPARE(backend.currentIndex(), -1);
+        QVERIFY(backend.text().isEmpty());
+
+        backend.newDocument();
+        QCOMPARE(backend.tabCount(), 1);
+        QCOMPARE(backend.currentIndex(), 0);
+        QCOMPARE(backend.displayName(), QString("Untitled 2"));
     }
 
     void syntaxHighlightsRoLangSurface() {
@@ -565,7 +685,9 @@ private slots:
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         FakeFilePicker picker;
+        Workspace workspace(&picker);
         Backend backend(&picker);
+        QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
         Highlighter highlighter(&theme);
 
         QQmlApplicationEngine engine;
@@ -577,6 +699,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -635,6 +758,24 @@ private slots:
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(saved.readAll(), QByteArray("stack->main() {\n}}\n"));
 
+        // A new tab keeps its own dirty state, and switching back restores the
+        // saved file's cursor rather than resetting both to zero.
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QTRY_COMPARE(backend.tabCount(), 2);
+        backend.activate(0);
+        QTRY_COMPARE(editor->property("cursorPosition").toInt(), backend.text().length());
+
+        // Opening a folder feeds the live project tree.
+        const QString project = dir.filePath("demo");
+        QVERIFY(QDir(dir.path()).mkpath("demo/src"));
+        QVERIFY(write(project + "/rolang.toml", "name = \"demo\"\nentry = \"src/main.ro\"\n"));
+        QVERIFY(write(project + "/src/main.ro", "let demo := 1;\n"));
+        workspace.openFolder(project);
+        auto *projectPanel = item(window->contentItem(), "projectPanel");
+        QVERIFY(projectPanel);
+        QTRY_VERIFY(projectPanel->property("visible").toBool());
+        QVERIFY(item(window->contentItem(), "projectTree"));
+
         // Dirty work is never discarded without a question. Escape means
         // cancel, and the window stays open.
         QTest::keyClick(window, 'x');
@@ -655,6 +796,40 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        // Save All writes every dirty tab. Keep two named files dirty, ask to
+        // start a new file, and let the dialog save both before continuing.
+        backend.closeAt(backend.tabCount() - 1);
+        const QString second = dir.filePath("second.ro");
+        QVERIFY(write(second, "let second := 1;\n"));
+        QVERIFY(backend.openPath(second));
+        backend.activate(0);
+        backend.setText("stack->main() {\n}}\n// first edit\n");
+        backend.activate(1);
+        backend.setText("let second := 2;\n");
+        QCOMPARE(backend.modifiedCount(), 2);
+
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QTRY_VERIFY(discard->property("opened").toBool());
+        QQuickItem *saveAll = buttonWithText(window, "Save all");
+        QVERIFY(saveAll);
+        QMetaObject::invokeMethod(saveAll, "clicked");
+        QTRY_COMPARE(backend.tabCount(), 3);
+        QTRY_VERIFY(!discard->property("visible").toBool());
+
+        QFile firstFile(target);
+        QVERIFY(firstFile.open(QIODevice::ReadOnly));
+        QCOMPARE(firstFile.readAll(), QByteArray("stack->main() {\n}}\n// first edit\n"));
+        QFile secondFile(second);
+        QVERIFY(secondFile.open(QIODevice::ReadOnly));
+        QCOMPARE(secondFile.readAll(), QByteArray("let second := 2;\n"));
+
+        // A tree activation opens the file through the same path the window
+        // uses in the real app.
+        const QModelIndex projectEntry = workspace.model()->index(project + "/src/main.ro");
+        QVERIFY(projectEntry.isValid());
+        workspace.activateIndex(projectEntry);
+        QTRY_COMPARE(backend.fileName(), QString("main.ro"));
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

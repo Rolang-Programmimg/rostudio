@@ -5,13 +5,12 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 760
-    minimumWidth: 820
-    minimumHeight: 520
+    width: 1240
+    height: 780
+    minimumWidth: 900
+    minimumHeight: 540
     visible: true
-    title: (backend.fileName.length > 0 ? backend.fileName : qsTr("RoStudio"))
-           + (backend.modified ? " •" : "") + " — RoStudio"
+    title: backend.displayName + (backend.modified ? " •" : "") + " — RoStudio"
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -20,12 +19,35 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool showWelcome: !backend.hasFile && editor.text.length === 0 && !win.welcomeDismissed
+    readonly property bool showWelcome: !backend.hasFile && editor.text.length === 0
+                                        && !win.welcomeDismissed
+    readonly property string statusText: backend.message.length > 0 ? backend.message : workspace.message
+    readonly property bool statusIsError: backend.message.length > 0 ? backend.messageIsError
+                                                                     : workspace.message.length > 0
     property bool welcomeDismissed: false
     property bool quitting: false
     property string pendingAction: ""
     property string afterSaveAction: ""
+    property int pendingCloseIndex: -1
+    property bool guardAll: false
+    property bool loadingEditor: false
     readonly property bool dialogOpen: discardDialog.opened || help.opened
+
+    function loadEditor() {
+        win.loadingEditor = true;
+        editor.text = backend.text;
+        editor.cursorPosition = backend.cursorPosition;
+        editor.contentX = backend.scrollX;
+        editor.contentY = backend.scrollY;
+        win.loadingEditor = false;
+    }
+
+    function resetGuard() {
+        pendingAction = "";
+        afterSaveAction = "";
+        pendingCloseIndex = -1;
+        guardAll = false;
+    }
 
     function perform(action) {
         if (action === "new") {
@@ -33,6 +55,8 @@ ApplicationWindow {
             backend.newDocument();
         } else if (action === "open") {
             backend.openDialog();
+        } else if (action === "openFolder") {
+            workspace.openFolderDialog();
         } else if (action === "save") {
             if (backend.hasFile)
                 backend.save();
@@ -40,6 +64,10 @@ ApplicationWindow {
                 backend.saveDialog();
         } else if (action === "saveAs") {
             backend.saveDialog();
+        } else if (action === "close") {
+            const index = win.pendingCloseIndex;
+            win.resetGuard();
+            backend.closeAt(index);
         } else if (action === "quit") {
             win.quitting = true;
             win.close();
@@ -48,30 +76,99 @@ ApplicationWindow {
     }
 
     function request(action) {
-        if (action === "save" || action === "saveAs" || !backend.modified) {
+        if (action === "save" || action === "saveAs" || action === "openFolder"
+            || backend.modifiedCount === 0) {
             win.perform(action);
             return;
         }
+        win.guardAll = backend.modifiedCount > 1;
+        win.pendingCloseIndex = -1;
         win.pendingAction = action;
         discardDialog.open();
     }
 
-    function saveThen(action) {
+    function requestCloseTab(index) {
+        if (index < 0)
+            return;
+        if (!backend.isModifiedAt(index)) {
+            backend.closeAt(index);
+            return;
+        }
+        backend.activate(index);
+        win.guardAll = false;
+        win.pendingCloseIndex = index;
+        win.pendingAction = "close";
+        discardDialog.open();
+    }
+
+    function finishPending() {
+        const action = win.pendingAction;
+        win.resetGuard();
+        win.perform(action);
+    }
+
+    function saveAllNext() {
+        const index = backend.firstModifiedIndex();
+        if (index < 0) {
+            win.finishPending();
+            return;
+        }
+        backend.activate(index);
         if (backend.hasFile) {
             if (backend.save())
-                win.perform(action);
+                win.saveAllNext();
         } else {
-            win.afterSaveAction = action;
+            win.afterSaveAction = "saveAll";
             backend.saveDialog();
         }
+    }
+
+    function savePending() {
+        if (win.pendingAction === "close") {
+            if (backend.hasFile) {
+                const index = win.pendingCloseIndex;
+                if (backend.save()) {
+                    win.resetGuard();
+                    backend.closeAt(index);
+                }
+            } else {
+                win.afterSaveAction = "close";
+                backend.saveDialog();
+            }
+            return;
+        }
+        win.saveAllNext();
+    }
+
+    function discardPending() {
+        const action = win.pendingAction;
+        const index = win.pendingCloseIndex;
+        win.resetGuard();
+        if (action === "close") {
+            backend.closeAt(index);
+        } else {
+            if (action === "new" || action === "open")
+                backend.discardAllChanges();
+            win.perform(action);
+        }
+    }
+
+    function nextTab(direction) {
+        const count = backend.tabCount();
+        if (count <= 0)
+            return;
+        backend.activate((backend.currentIndex + direction + count) % count);
     }
 
     Shortcut { sequences: [StandardKey.New]; enabled: !win.dialogOpen; onActivated: win.request("new") }
     Shortcut { sequences: [StandardKey.Open]; enabled: !win.dialogOpen; onActivated: win.request("open") }
     Shortcut { sequences: [StandardKey.Save]; enabled: !win.dialogOpen; onActivated: win.request("save") }
     Shortcut { sequences: [StandardKey.SaveAs]; enabled: !win.dialogOpen; onActivated: win.request("saveAs") }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
+    Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
-    Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
 
     onClosing: (close) => {
@@ -86,8 +183,10 @@ ApplicationWindow {
             close.accepted = false;
             return;
         }
-        if (backend.modified) {
+        if (backend.modifiedCount > 0) {
             close.accepted = false;
+            win.guardAll = backend.modifiedCount > 1;
+            win.pendingCloseIndex = -1;
             win.pendingAction = "quit";
             discardDialog.open();
         }
@@ -102,6 +201,7 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
+            // Top bar: the app, its identity, and the actions that open work.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 52
@@ -160,6 +260,13 @@ ApplicationWindow {
                         onClicked: win.request("open")
                     }
                     ToolButton {
+                        text: qsTr("Folder")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        onClicked: win.request("openFolder")
+                    }
+                    ToolButton {
                         text: qsTr("Save")
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
@@ -181,222 +288,279 @@ ApplicationWindow {
                 }
             }
 
-            Rectangle {
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                color: Qt.lighter(theme.background, 1.02)
+                Layout.fillHeight: true
+                spacing: 0
 
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: theme.colors.selection
-                    opacity: 0.7
+                ProjectPanel {
+                    objectName: "projectPanel"
+                    Layout.preferredWidth: visible ? 260 : 0
+                    Layout.fillHeight: true
+                    visible: workspace.hasFolder
                 }
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 2
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 0
 
+                    // Tabs: one row per open document, plus new.
                     Rectangle {
-                        Layout.preferredWidth: 238
-                        Layout.preferredHeight: 34
-                        Layout.alignment: Qt.AlignBottom
-                        color: theme.background
-                        radius: Math.min(4, theme.radius)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        color: Qt.lighter(theme.background, 1.02)
 
                         Rectangle {
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: 2
-                            color: theme.accent
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: theme.colors.selection
+                            opacity: 0.7
                         }
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
-                            anchors.rightMargin: 4
-                            spacing: 6
+                            anchors.rightMargin: 10
+                            spacing: 2
 
-                            Rectangle {
-                                Layout.preferredWidth: 18
-                                Layout.preferredHeight: 18
-                                radius: Math.min(4, theme.radius)
-                                color: theme.accent
-
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: "R"
-                                    color: theme.accentForeground
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-                            }
-
-                            Label {
+                            ListView {
+                                id: tabs
+                                objectName: "tabs"
                                 Layout.fillWidth: true
-                                text: backend.fileName.length > 0 ? backend.fileName : qsTr("Untitled")
-                                elide: Text.ElideMiddle
-                                font.pixelSize: 13
-                                color: backend.hasFile ? theme.foreground : (theme.colors.muted || theme.foreground)
-                            }
+                                Layout.preferredHeight: 34
+                                Layout.alignment: Qt.AlignBottom
+                                orientation: ListView.Horizontal
+                                spacing: 2
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                currentIndex: backend.currentIndex
+                                model: backend.tabs
 
-                            Label {
-                                visible: backend.modified
-                                text: "●"
-                                color: theme.accent
-                                font.pixelSize: 10
+                                delegate: Item {
+                                    id: tab
+                                    required property int index
+                                    required property string fileName
+                                    required property bool modified
+                                    required property bool active
+                                    width: 196
+                                    height: 34
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: tab.active ? theme.background : Qt.lighter(theme.background, 1.04)
+                                        radius: Math.min(4, theme.radius)
+
+                                        Rectangle {
+                                            anchors.top: parent.top
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            height: 2
+                                            visible: tab.active
+                                            color: theme.accent
+                                        }
+
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            width: parent.width
+                                            height: 1
+                                            color: theme.colors.selection
+                                            opacity: tab.active ? 0 : 0.45
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: backend.activate(tab.index)
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 9
+                                        anchors.rightMargin: 3
+                                        spacing: 6
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 18
+                                            Layout.preferredHeight: 18
+                                            radius: Math.min(4, theme.radius)
+                                            color: theme.accent
+
+                                            Label {
+                                                anchors.centerIn: parent
+                                                text: "R"
+                                                color: theme.accentForeground
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                            }
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: tab.fileName
+                                            elide: Text.ElideMiddle
+                                            font.pixelSize: 13
+                                            color: tab.active ? theme.foreground : (theme.colors.muted || theme.foreground)
+                                        }
+
+                                        Label {
+                                            visible: tab.modified
+                                            text: "●"
+                                            color: theme.accent
+                                            font.pixelSize: 10
+                                        }
+
+                                        ToolButton {
+                                            Layout.preferredWidth: 24
+                                            Layout.preferredHeight: 24
+                                            text: "×"
+                                            font.pixelSize: 15
+                                            focusPolicy: Qt.NoFocus
+                                            Material.roundedScale: theme.radius
+                                            onClicked: win.requestCloseTab(tab.index)
+                                        }
+                                    }
+                                }
                             }
 
                             ToolButton {
-                                Layout.preferredWidth: 26
-                                Layout.preferredHeight: 26
-                                text: "×"
-                                font.pixelSize: 16
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
+                                Layout.alignment: Qt.AlignBottom
+                                text: "+"
+                                font.pixelSize: 17
                                 focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
-                                onClicked: win.request("quit")
-                            }
-                        }
-                    }
-
-                    ToolButton {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
-                        Layout.alignment: Qt.AlignBottom
-                        text: "+"
-                        font.pixelSize: 17
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: theme.radius
-                        onClicked: win.request("new")
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        text: backend.directory
-                        elide: Text.ElideLeft
-                        horizontalAlignment: Text.AlignRight
-                        font.pixelSize: 11
-                        color: theme.colors.muted || theme.foreground
-                    }
-                }
-            }
-
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                CodeEditor {
-                    id: editor
-                    objectName: "codeEditor"
-                    anchors.fill: parent
-                    readOnly: win.showWelcome
-                    onEdited: backend.setText(editor.text)
-                }
-
-                Rectangle {
-                    id: welcome
-                    objectName: "welcome"
-                    visible: win.showWelcome
-                    anchors.centerIn: parent
-                    width: 500
-                    height: 286
-                    radius: theme.radius
-                    color: Qt.lighter(theme.background, 1.04)
-                    border.width: 1
-                    border.color: theme.colors.selection
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 30
-                        spacing: 12
-
-                        RowLayout {
-                            spacing: 14
-
-                            Image {
-                                Layout.preferredWidth: 54
-                                Layout.preferredHeight: 54
-                                source: "qrc:/rostudio.svg"
-                                smooth: true
-                            }
-
-                            ColumnLayout {
-                                spacing: 0
-
-                                Label {
-                                    text: "RoStudio"
-                                    font.pixelSize: 28
-                                    font.bold: true
-                                    color: theme.foreground
-                                }
-                                Label {
-                                    text: qsTr("A focused editor for RoLang")
-                                    font.pixelSize: 13
-                                    color: theme.colors.muted || theme.foreground
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 1
-                            color: theme.colors.selection
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Open a RoLang file or start a new one.")
-                            wrapMode: Text.Wrap
-                            color: theme.foreground
-                        }
-
-                        RowLayout {
-                            spacing: 10
-
-                            Button {
-                                text: qsTr("New file")
-                                flat: true
                                 Material.roundedScale: theme.radius
                                 onClicked: win.request("new")
                             }
+                        }
+                    }
 
-                            Button {
-                                id: welcomeOpen
-                                text: qsTr("Open file")
-                                highlighted: true
-                                Material.roundedScale: theme.radius
-                                onClicked: win.request("open")
-                                contentItem: Label {
-                                    text: welcomeOpen.text
-                                    font: welcomeOpen.font
-                                    color: theme.accentForeground
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    padding: 12
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        CodeEditor {
+                            id: editor
+                            objectName: "codeEditor"
+                            anchors.fill: parent
+                            readOnly: win.showWelcome
+                            onEdited: if (!win.loadingEditor) backend.setText(editor.text)
+                            onCursorPositionChanged: if (!win.loadingEditor) backend.setCursorPosition(editor.cursorPosition)
+                            onContentXChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
+                            onContentYChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
+                        }
+
+                        Rectangle {
+                            id: welcome
+                            objectName: "welcome"
+                            visible: win.showWelcome
+                            anchors.centerIn: parent
+                            width: 540
+                            height: 320
+                            radius: theme.radius
+                            color: Qt.lighter(theme.background, 1.04)
+                            border.width: 1
+                            border.color: theme.colors.selection
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 30
+                                spacing: 12
+
+                                RowLayout {
+                                    spacing: 14
+
+                                    Image {
+                                        Layout.preferredWidth: 54
+                                        Layout.preferredHeight: 54
+                                        source: "qrc:/rostudio.svg"
+                                        smooth: true
+                                    }
+
+                                    ColumnLayout {
+                                        spacing: 0
+
+                                        Label {
+                                            text: "RoStudio"
+                                            font.pixelSize: 28
+                                            font.bold: true
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            text: qsTr("A focused editor for RoLang")
+                                            font.pixelSize: 13
+                                            color: theme.colors.muted || theme.foreground
+                                        }
+                                    }
                                 }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    color: theme.colors.selection
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Open a RoLang file, a folder, or start a new one.")
+                                    wrapMode: Text.Wrap
+                                    color: theme.foreground
+                                }
+
+                                RowLayout {
+                                    spacing: 10
+
+                                    Button {
+                                        text: qsTr("New file")
+                                        flat: true
+                                        Material.roundedScale: theme.radius
+                                        onClicked: win.request("new")
+                                    }
+
+                                    Button {
+                                        id: welcomeOpen
+                                        text: qsTr("Open file")
+                                        highlighted: true
+                                        Material.roundedScale: theme.radius
+                                        onClicked: win.request("open")
+                                        contentItem: Label {
+                                            text: welcomeOpen.text
+                                            font: welcomeOpen.font
+                                            color: theme.accentForeground
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            padding: 12
+                                        }
+                                    }
+
+                                    Button {
+                                        text: qsTr("Open folder")
+                                        flat: true
+                                        Material.roundedScale: theme.radius
+                                        onClicked: win.perform("openFolder")
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Ctrl+O opens a file · Ctrl+Shift+O opens a folder · F1 shows shortcuts")
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+
+                                Item { Layout.fillHeight: true }
                             }
-
-                            Item { Layout.fillWidth: true }
                         }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Ctrl+O opens a file · Ctrl+S saves · F1 shows shortcuts")
-                            wrapMode: Text.Wrap
-                            font.pixelSize: 11
-                            color: theme.colors.muted || theme.foreground
-                        }
-
-                        Item { Layout.fillHeight: true }
                     }
                 }
             }
 
+            // Status bar.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
@@ -431,12 +595,19 @@ ApplicationWindow {
                     }
 
                     Label {
+                        visible: workspace.hasFolder
+                        text: workspace.name
+                        font.pixelSize: 11
+                        color: theme.colors.muted || theme.foreground
+                    }
+
+                    Label {
                         objectName: "statusMessage"
                         Layout.fillWidth: true
-                        text: backend.message
+                        text: win.statusText
                         elide: Text.ElideRight
                         font.pixelSize: 11
-                        color: backend.messageIsError ? theme.colors.red : (theme.colors.muted || theme.foreground)
+                        color: win.statusIsError ? theme.colors.red : (theme.colors.muted || theme.foreground)
                     }
 
                     Label {
@@ -492,8 +663,12 @@ ApplicationWindow {
                 model: [
                     { keys: "Ctrl+N", action: qsTr("New file") },
                     { keys: "Ctrl+O", action: qsTr("Open file") },
+                    { keys: "Ctrl+Shift+O", action: qsTr("Open folder") },
                     { keys: "Ctrl+S", action: qsTr("Save") },
                     { keys: "Ctrl+Shift+S", action: qsTr("Save as") },
+                    { keys: "Ctrl+W", action: qsTr("Close tab") },
+                    { keys: "Ctrl+Tab", action: qsTr("Next tab") },
+                    { keys: "Ctrl+Shift+Tab", action: qsTr("Previous tab") },
                     { keys: "Ctrl+Q", action: qsTr("Quit") },
                     { keys: "Tab", action: qsTr("Indent four spaces") },
                     { keys: "Shift+Tab", action: qsTr("Outdent") },
@@ -504,7 +679,7 @@ ApplicationWindow {
                     spacing: 24
 
                     Label {
-                        Layout.preferredWidth: 104
+                        Layout.preferredWidth: 120
                         text: modelData.keys
                         color: theme.accent
                         font.bold: true
@@ -531,19 +706,20 @@ ApplicationWindow {
             radius: theme.radius
         }
         onOpened: cancelButton.forceActiveFocus()
-        onRejected: win.pendingAction = ""
+        onRejected: win.resetGuard()
 
         contentItem: ColumnLayout {
-            implicitWidth: 420
+            implicitWidth: 440
             spacing: 20
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
             Label {
                 Layout.fillWidth: true
-                text: backend.fileName.length > 0
-                      ? qsTr("Save changes to %1 before continuing?").arg(backend.fileName)
-                      : qsTr("Save changes before continuing?")
+                text: win.guardAll
+                      ? qsTr("%Ln documents have unsaved changes. Save them before continuing?",
+                             "", backend.modifiedCount)
+                      : qsTr("Save changes to %1 before continuing?").arg(backend.displayName)
                 wrapMode: Text.Wrap
                 color: theme.foreground
             }
@@ -555,14 +731,12 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
 
                 Button {
-                    text: qsTr("Discard")
+                    text: win.guardAll ? qsTr("Discard all") : qsTr("Discard")
                     flat: true
                     Material.roundedScale: theme.radius
                     onClicked: {
-                        const action = win.pendingAction;
-                        win.pendingAction = "";
                         discardDialog.close();
-                        win.perform(action);
+                        win.discardPending();
                     }
                 }
                 Button {
@@ -571,20 +745,18 @@ ApplicationWindow {
                     flat: true
                     Material.roundedScale: theme.radius
                     onClicked: {
-                        win.pendingAction = "";
+                        win.resetGuard();
                         discardDialog.close();
                     }
                 }
                 Button {
                     id: saveBefore
-                    text: qsTr("Save")
+                    text: win.guardAll ? qsTr("Save all") : qsTr("Save")
                     highlighted: true
                     Material.roundedScale: theme.radius
                     onClicked: {
-                        const action = win.pendingAction;
-                        win.pendingAction = "";
                         discardDialog.close();
-                        win.saveThen(action);
+                        win.savePending();
                     }
                     contentItem: Label {
                         text: saveBefore.text
@@ -603,14 +775,33 @@ ApplicationWindow {
         target: backend
 
         function onLoaded() {
+            if (backend.currentIndex < 0) {
+                win.loadingEditor = true;
+                editor.text = "";
+                win.loadingEditor = false;
+                win.welcomeDismissed = false;
+                return;
+            }
             win.welcomeDismissed = true;
-            editor.text = backend.text;
-            editor.cursorPosition = 0;
+            win.loadEditor();
             editor.forceActiveFocus();
         }
 
+        function onCurrentIndexChanged() {
+            if (backend.currentIndex >= 0)
+                tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
+        }
+
         function onSaved() {
-            if (win.afterSaveAction.length > 0) {
+            if (win.afterSaveAction === "saveAll") {
+                win.afterSaveAction = "";
+                win.saveAllNext();
+            } else if (win.afterSaveAction === "close") {
+                win.afterSaveAction = "";
+                const index = win.pendingCloseIndex;
+                win.resetGuard();
+                backend.closeAt(index);
+            } else if (win.afterSaveAction.length > 0) {
                 const action = win.afterSaveAction;
                 win.afterSaveAction = "";
                 win.perform(action);
@@ -618,21 +809,34 @@ ApplicationWindow {
         }
 
         function onSaveFailed() {
-            win.afterSaveAction = "";
+            win.resetGuard();
         }
 
         function onDialogCanceled() {
-            win.afterSaveAction = "";
-            win.pendingAction = "";
+            win.resetGuard();
+        }
+    }
+
+    Connections {
+        target: workspace
+
+        function onProjectChanged() {
+            backend.clearMessage();
+            if (!backend.hasFile && backend.text.length === 0
+                && backend.modifiedCount === 0 && workspace.entryPath.length > 0)
+                backend.openPath(workspace.entryPath);
         }
     }
 
     Component.onCompleted: {
         highlighter.attach(editor.textDocument);
+        tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
         if (backend.hasFile || backend.text.length > 0) {
-            editor.text = backend.text;
-            editor.cursorPosition = 0;
+            win.welcomeDismissed = true;
+            win.loadEditor();
             editor.forceActiveFocus();
+        } else if (workspace.entryPath.length > 0) {
+            backend.openPath(workspace.entryPath);
         }
     }
 

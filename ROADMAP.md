@@ -25,16 +25,17 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - `bin/test` covers file handling, the lexer, the catalogue, and the real QML
   window.
 
-## Step 2 — workspace and documents
+## Step 2 — workspace and documents (core done)
 
-- Open a folder, discover `rolang.toml`, and show a project tree with
-  create/rename/delete.
-- Replace the single-document backend with a document model and editor tabs:
-  multiple open files, per-tab cursor/scroll state, modified markers, close
-  and close-all.
-- Recent projects, session restore, and a real welcome screen fed by those.
-- Keyboard file navigation: project tree focus, open/close tab, next/previous
-  tab.
+- Open a folder, discover `rolang.toml`, and open its `entry`; the live project
+  tree follows the file system.
+- A document model and editor tabs: multiple open files, per-tab cursor and
+  scroll state, modified markers, and guarded closing.
+- Save All / Discard All for quitting, opening, and creating with dirty tabs.
+- Session restore for the last project, named open files, and active file.
+- Keyboard file navigation: open/close tab, next/previous tab.
+- Still to add to this area: new/rename/delete in the tree, tab reordering,
+  and a recent-projects list.
 
 ## Step 3 — language intelligence
 

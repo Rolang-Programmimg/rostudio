@@ -1,0 +1,155 @@
+#include "workspace.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QUrl>
+
+#include "filepicker.h"
+
+Workspace::Workspace(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
+    m_model = new QFileSystemModel(this);
+    m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+    m_model->setReadOnly(true);
+
+    if (m_picker)
+        connect(m_picker, &FilePicker::folderSelected, this, [this](const QUrl &url) {
+            if (url.isLocalFile())
+                openFolder(url.toLocalFile());
+        });
+}
+
+QModelIndex Workspace::rootIndex() const {
+    if (m_rootPath.isEmpty())
+        return {};
+    return m_model->index(m_rootPath);
+}
+
+bool Workspace::openFolder(const QString &path) {
+    const QFileInfo info(path);
+    if (info.isFile())
+        return openForFile(path);
+    if (!info.exists() || !info.isDir()) {
+        setMessage(tr("Could not open folder %1: it does not exist.").arg(info.fileName()));
+        return false;
+    }
+
+    applyProject(info.canonicalFilePath());
+    return true;
+}
+
+bool Workspace::openForFile(const QString &path) {
+    const QString root = findRootForFile(path);
+    if (root.isEmpty()) {
+        setMessage(tr("Could not find a project folder for %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    applyProject(root);
+    return true;
+}
+
+QString Workspace::findRootForFile(const QString &path) {
+    QFileInfo info(path);
+    if (!info.exists())
+        return {};
+
+    QString folder = info.isDir() ? info.canonicalFilePath() : info.canonicalPath();
+    const QString start = folder;
+    while (!folder.isEmpty()) {
+        if (QFileInfo::exists(folder + "/rolang.toml"))
+            return folder;
+        const QString parent = QFileInfo(folder).absolutePath();
+        if (parent == folder)
+            break;
+        folder = parent;
+    }
+
+    // A loose .ro file still deserves a tree; show the folder it lives in.
+    return info.isDir() ? start : info.canonicalPath();
+}
+
+void Workspace::openFolderDialog() {
+    if (!m_picker) {
+        setMessage(tr("No folder chooser is available."));
+        return;
+    }
+    m_picker->openFolder();
+}
+
+bool Workspace::isDirectory(const QModelIndex &index) const {
+    return index.isValid() && m_model->isDir(index);
+}
+
+QString Workspace::pathForIndex(const QModelIndex &index) const {
+    return index.isValid() ? m_model->filePath(index) : QString();
+}
+
+QModelIndex Workspace::indexForPath(const QString &path) const {
+    return m_rootPath.isEmpty() ? QModelIndex() : m_model->index(path);
+}
+
+void Workspace::activateIndex(const QModelIndex &index) {
+    if (!index.isValid() || isDirectory(index))
+        return;
+    emit fileRequested(pathForIndex(index));
+}
+
+void Workspace::refresh() {
+    if (m_rootPath.isEmpty())
+        return;
+    m_model->setRootPath(m_rootPath);
+    emit projectChanged();
+}
+
+void Workspace::applyProject(const QString &root) {
+    const QFileInfo info(root);
+    if (!info.exists() || !info.isDir()) {
+        setMessage(tr("Could not open folder %1.").arg(root));
+        return;
+    }
+
+    const QString path = info.canonicalFilePath();
+    m_rootPath = path;
+    m_manifestPath.clear();
+    m_entryPath.clear();
+    m_name = info.fileName();
+    if (m_name.isEmpty())
+        m_name = tr("Project");
+
+    const QString manifest = path + "/rolang.toml";
+    QFile file(manifest);
+    if (file.open(QIODevice::ReadOnly)) {
+        m_manifestPath = manifest;
+        static const QRegularExpression entry(
+            R"re(^\s*(name|version|entry)\s*=\s*"((?:[^"\\]|\\.)*)")re");
+        const QString contents = QString::fromUtf8(file.readAll());
+        for (const QString &line : contents.split('\n')) {
+            const auto match = entry.match(line);
+            if (!match.hasMatch())
+                continue;
+            if (match.captured(1) == "name" && !match.captured(2).isEmpty())
+                m_name = match.captured(2);
+            else if (match.captured(1) == "entry" && !match.captured(2).isEmpty())
+                m_entryPath = QDir(path).absoluteFilePath(match.captured(2));
+        }
+    }
+
+    if (m_entryPath.isEmpty()) {
+        if (QFileInfo::exists(path + "/src/main.ro"))
+            m_entryPath = path + "/src/main.ro";
+        else if (QFileInfo::exists(path + "/main.ro"))
+            m_entryPath = path + "/main.ro";
+    }
+
+    m_model->setRootPath(path);
+    setMessage(QString());
+    emit projectChanged();
+}
+
+void Workspace::setMessage(const QString &message) {
+    if (message == m_message)
+        return;
+    m_message = message;
+    emit messageChanged();
+}
