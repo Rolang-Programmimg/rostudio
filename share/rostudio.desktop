@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RoStudio
+Name[da]=RoStudio
+Comment=A focused editor for RoLang
+Comment[da]=En fokuseret editor til RoLang
+Exec=rostudio %f
+Icon=rostudio
+Terminal=false
+Categories=Development;IDE;
+StartupWMClass=rostudio

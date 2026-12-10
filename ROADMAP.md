@@ -1,0 +1,100 @@
+# RoStudio roadmap
+
+RoStudio is a native, keyboard-first IDE for RoLang. The target is a JetBrains
+style workspace: a project model, a fast editor with real language
+intelligence, run/build/debug tooling, navigation and refactoring, and a
+reliable release process.
+
+The language already gives the IDE a strong foundation: `rolang lsp` speaks
+LSP over stdio (diagnostics and hover today), `rolang check --json` reports
+compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
+`compile` cover the toolchain.
+
+## Step 1 — editor foundation (done)
+
+- A native Omarchy app: Qt Quick window, live Omarchy palette, light/dark
+  themes, Hyprland corner rounding, and translated UI.
+- A real text editor: undo/redo, selection, clipboard, IME, line numbers,
+  current-line highlight, horizontal/vertical scrolling, and auto-indent.
+- RoLang syntax highlighting from a small editor lexer: imports, keywords,
+  types, functions, classes, strings, chars, numbers, comments, operators, and
+  `{format}` placeholders.
+- New/open/save, command-line `rostudio file.ro`, `QSaveFile` atomic writes,
+  unsaved-change guard, errors in the status bar, and an XDG portal file
+  chooser (no Qt fallback dialogs).
+- `bin/test` covers file handling, the lexer, the catalogue, and the real QML
+  window.
+
+## Step 2 — workspace and documents
+
+- Open a folder, discover `rolang.toml`, and show a project tree with
+  create/rename/delete.
+- Replace the single-document backend with a document model and editor tabs:
+  multiple open files, per-tab cursor/scroll state, modified markers, close
+  and close-all.
+- Recent projects, session restore, and a real welcome screen fed by those.
+- Keyboard file navigation: project tree focus, open/close tab, next/previous
+  tab.
+
+## Step 3 — language intelligence
+
+- Spawn one `rolang lsp` per workspace over stdio, with document sync,
+  cancellation, restart, and a status indicator.
+- Show diagnostics inline and in a Problems panel; click a problem to jump to
+  its range.
+- Hover information in a themed popup.
+- Grow RoLang's LSP with completion, signature help, go-to-definition,
+  find-references, rename, document/workspace symbols, and code actions.
+- Add completion UI, parameter hints, and import suggestions.
+
+## Step 4 — run, check, format, build
+
+- Run configurations: current file or project, arguments, working directory,
+  environment, and `--main-types`.
+- An output/terminal panel with Run, Stop, Rerun, and exit codes.
+- `rolang check --json` in the Problems panel, matching file/line/column.
+- Format document and format-on-save with `rolang fmt`; show formatting
+  errors without losing edits.
+- `rolang build` and `rolang compile` as first-class actions.
+
+## Step 5 — navigation and editing
+
+- Command palette (`Ctrl+Shift+P`), quick open (`Ctrl+P`), and go to symbol.
+- Find/replace in file and project, with regex and whole-word options.
+- Bracket matching, auto-close pairs, code folding, indent guides, comment
+  toggle, duplicate/move line, and multi-cursor editing.
+- Breadcrumbs, structure view, and a minimap/overview ruler for large files.
+- A settings/keymap layer, including JetBrains and VS Code presets.
+
+## Step 6 — debugger
+
+- Add a DAP server to RoLang's interpreter: launch, breakpoints, pause,
+  continue, step in/over/out, stack, scopes, variables, watches, and evaluate.
+- Build the debug UI: breakpoint gutter, variables/call-stack/frames panels,
+  debug console, run-to-cursor.
+- Make the debugger survive crashes and detach cleanly.
+
+## Step 7 — refactoring and tests
+
+- Rename symbol across files, extract function/variable, inline, and safe
+  delete.
+- Quick fixes from the checker, unused-symbol inspections, import organizer.
+- Test runner: discover and run `rolang` tests, show pass/fail, jump to the
+  failing line.
+
+## Step 8 — project and VCS tooling
+
+- Git status, diffs, staging, and commit from the IDE.
+- Module/package management for `rolang.toml` projects.
+- Task runner and build targets.
+
+## Step 9 — ship it
+
+- Performance pass: 100k-line files, incremental highlighting, lazy
+  panels, no GUI-thread file or process stalls.
+- Crash recovery, autosave, external-change detection, and large-file guard
+  rails.
+- Full theme/language/accessibility pass; translated `.desktop` entry.
+- Agent-driveable CLI commands: check, format, open, run, with `--json`.
+- Package recipe in `omacom/omarchy-pkgs`, release tarball, CI, README
+  screenshots, and install docs.
