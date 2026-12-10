@@ -39,6 +39,7 @@ public:
     int diagnosticCount() const { return m_diagnostics.size(); }
     QAbstractItemModel *problems() const;
     QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
+    void setCheckerDiagnostics(const QVector<LspDiagnostic> &diagnostics);
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -85,6 +86,7 @@ private:
     DiagnosticsModel *m_problems = nullptr;
     QVector<LspDiagnostic> m_diagnostics;
     QHash<QString, QVector<LspDiagnostic>> m_byPath;
+    QVector<LspDiagnostic> m_checkerDiagnostics;
     QHash<QString, DocumentState> m_documents;
     QByteArray m_input;
     QString m_program;

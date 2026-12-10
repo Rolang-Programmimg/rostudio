@@ -6,12 +6,29 @@ Omarchy.
 ![RoStudio editing a RoLang project with a compiler diagnostic](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
-foundation. **Step 2** was the workspace and tabs. **Step 3** is language
+foundation. **Step 2** was the workspace and tabs. **Step 3** was language
 intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
-hover. Running, debugging, completion, and refactoring follow in the
-[roadmap](ROADMAP.md).
+hover. **Step 4** is the RoLang toolchain: run, check, format, build, and an
+output panel. Debugging, run configurations, completion, and refactoring follow
+in the [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Run, check, format, build
+
+- **F5** runs the project's entry file, or the current file when there is no
+  project entry. Dirty named files are saved first.
+- The **Output** panel shows the exact command, stdout, stderr, and the exit
+  status. **Shift+F5** stops a running process.
+- **Ctrl+Shift+K** runs `rolang check --json`. Results are merged into the same
+  Problems list and inline markers as the language server, with file, line, and
+  column preserved.
+- **Ctrl+Alt+L** formats the current buffer with `rolang fmt --stdout` through
+  a temporary file, so unsaved text can be formatted without touching disk. The
+  result is only applied if the document did not change while formatting.
+- **Ctrl+Shift+B** builds the current project or file with `rolang build`.
+- The bottom tool window switches between **Problems** and **Output** and stays
+  visible with its diagnostic count when collapsed.
 
 ### Language intelligence
 
@@ -98,7 +115,12 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+S` | Save as |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
-| `Ctrl+Shift+M` | Show or hide Problems |
+| `Ctrl+Shift+M` | Show or hide the bottom panel |
+| `F5` | Run |
+| `Shift+F5` | Stop the running process |
+| `Ctrl+Shift+K` | Check |
+| `Ctrl+Alt+L` | Format the current document |
+| `Ctrl+Shift+B` | Build |
 | `Ctrl+Q` | Quit, asking first if there are changes |
 | `Tab` / `Shift+Tab` | Indent / outdent |
 | `F1` | Show or hide this list |
@@ -108,8 +130,12 @@ the RoLang repository (`make install`) is enough.
 
 - `src/lspclient.{h,cpp}` speaks JSON-RPC/LSP over `rolang lsp`'s stdio,
   tracks documents, parses diagnostics and hover, and never blocks the UI.
-- `src/diagnosticsmodel.{h,cpp}` and `src/ProblemsPanel.qml` are the Problems
-  tool window.
+- `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
+  `build` asynchronously, merges checker diagnostics, and owns the Output
+  stream.
+- `src/BottomPanel.qml` is the shared Problems/Output tool window.
+- `src/diagnosticsmodel.{h,cpp}` feeds the Problems list in
+  `src/BottomPanel.qml`, which also shows tool output.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
   the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
@@ -124,7 +150,8 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 3's remaining work is growing `rolang lsp` with completion, signature
-help, go-to-definition, references, rename, symbols, and code actions, then
-surfacing those in the editor. Step 4 is run/build/format: Run configurations,
-an output panel, `rolang check --json`, `rolang fmt`, and `rolang build`.
+Step 4's remaining work is run configurations (arguments, environment,
+working directory, `--main-types`), interactive program input, `rolang compile`,
+format-on-save, and clickable output paths. Step 3 still needs completion,
+signature help, go-to-definition, references, rename, symbols, and code actions
+from the language server. Then comes the debugger.

@@ -22,6 +22,7 @@
 #include "backend.h"
 #include "filepicker.h"
 #include "lspclient.h"
+#include "runner.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
 #include "translator.h"
@@ -72,6 +73,21 @@ public:
     void cancel() { emit canceled(); }
     void fail(const QString &message) { emit failed(message); }
 };
+
+QString fakeRolang(const QString &directory) {
+    const QString path = directory + "/fake-rolang";
+    write(path,
+          "#!/bin/sh\n"
+          "case \"$1\" in\n"
+          "  run) echo 'fake run output'; exit 0;;\n"
+          "  check) printf '{\"file\":\"%s\",\"line\":1,\"column\":1,\"code\":4,\"message\":\"fake check\"}\\n' \"$2\"; exit 4;;\n"
+          "  fmt) echo '// formatted'; cat \"$3\"; exit 0;;\n"
+          "  build) echo 'fake build output'; exit 0;;\n"
+          "  *) echo 'unknown command'; exit 2;;\n"
+          "esac\n");
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
+}
 
 QQuickItem *buttonWithText(QObject *root, const QString &text) {
     for (QObject *object : root->findChildren<QObject *>()) {
@@ -741,6 +757,59 @@ private slots:
         QVERIFY(underlined);
     }
 
+    void runnerRunsChecksFormatsAndBuilds() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("tool.ro");
+        QVERIFY(write(file, "let tool := 1;\n"));
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(backend.openPath(file));
+        Runner runner(&backend, &workspace);
+        LspClient lsp(&backend, &workspace);
+        QObject::connect(&runner, &Runner::checkDiagnosticsReady, &lsp,
+                         [&lsp](const QVector<LspDiagnostic> &diagnostics) {
+                             lsp.setCheckerDiagnostics(diagnostics);
+                         });
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakeRolang(dir.path()).toUtf8());
+
+        runner.run();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains("fake run output"));
+
+        QVector<LspDiagnostic> checked;
+        QObject::connect(&runner, &Runner::checkDiagnosticsReady, this,
+                         [&checked](const QVector<LspDiagnostic> &diagnostics) {
+                             checked = diagnostics;
+                         });
+        runner.check();
+        QTRY_VERIFY(!runner.running());
+        QTRY_COMPARE(checked.size(), 1);
+        QCOMPARE(checked.first().message, QString("fake check"));
+        QCOMPARE(checked.first().startLine, 0);
+        QCOMPARE(checked.first().path, QFileInfo(file).canonicalFilePath());
+        QTRY_COMPARE(lsp.diagnosticCount(), 1);
+        QCOMPARE(lsp.diagnosticsForPath(file).size(), 1);
+
+        runner.formatDocument();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QCOMPARE(backend.text(), QString("// formatted\nlet tool := 1;\n"));
+        QVERIFY(runner.output().contains("Formatted tool.ro."));
+
+        runner.build();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains("fake build output"));
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
     void windowShowsHoverAndProblems() {
         QTemporaryDir dir;
         const QString file = dir.filePath("hover.ro");
@@ -753,6 +822,7 @@ private slots:
         Backend backend(&picker);
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
         lsp.start();
@@ -770,6 +840,7 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -785,10 +856,24 @@ private slots:
         QVERIFY(hoverCard);
         QTRY_VERIFY(hoverCard->property("visible").toBool());
 
+        auto *editor = item(window->contentItem(), "editor");
+        QVERIFY(editor);
+        editor->setProperty("cursorPosition", backend.text().length());
+        lsp.revealProblem(0);
+        QTRY_COMPARE(editor->property("cursorPosition").toInt(), 0);
+
         QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
-        auto *problems = item(window->contentItem(), "problemsPanel");
+        auto *problems = item(window->contentItem(), "bottomPanel");
         QVERIFY(problems);
         QTRY_VERIFY(problems->property("expanded").toBool());
+        QCOMPARE(problems->property("currentTab").toInt(), 0);
+
+        // The tab strip can open a collapsed panel and choose Output.
+        QMetaObject::invokeMethod(problems, "toggleRequested");
+        QTRY_VERIFY(!problems->property("expanded").toBool());
+        QMetaObject::invokeMethod(problems, "tabRequested", Q_ARG(int, 1));
+        QTRY_VERIFY(problems->property("expanded").toBool());
+        QCOMPARE(problems->property("currentTab").toInt(), 1);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         lsp.stop();
@@ -807,6 +892,7 @@ private slots:
         Backend backend(&picker);
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -820,6 +906,7 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -846,6 +933,7 @@ private slots:
         QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
         Highlighter highlighter(&theme);
         LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -858,6 +946,7 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

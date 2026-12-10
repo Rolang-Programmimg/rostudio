@@ -32,6 +32,7 @@ ApplicationWindow {
     property bool guardAll: false
     property bool loadingEditor: true
     property bool problemsOpen: false
+    property int bottomTab: 0
     property int hoverPosition: -1
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
@@ -163,13 +164,29 @@ ApplicationWindow {
         backend.activate((backend.currentIndex + direction + count) % count);
     }
 
+    function showProblems() {
+        if (!win.problemsOpen) {
+            win.problemsOpen = true;
+            win.bottomTab = 0;
+        } else if (win.bottomTab !== 0) {
+            win.bottomTab = 0;
+        } else {
+            win.problemsOpen = false;
+        }
+    }
+
     Shortcut { sequences: [StandardKey.New]; enabled: !win.dialogOpen; onActivated: win.request("new") }
     Shortcut { sequences: [StandardKey.Open]; enabled: !win.dialogOpen; onActivated: win.request("open") }
     Shortcut { sequences: [StandardKey.Save]; enabled: !win.dialogOpen; onActivated: win.request("save") }
     Shortcut { sequences: [StandardKey.SaveAs]; enabled: !win.dialogOpen; onActivated: win.request("saveAs") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
-    Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.problemsOpen = !win.problemsOpen }
+    Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.showProblems() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
+    Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.run() }
+    Shortcut { sequence: "Shift+F5"; enabled: !win.dialogOpen && runner.running; onActivated: runner.stop() }
+    Shortcut { sequence: "Ctrl+Shift+K"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.check() }
+    Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.formatDocument() }
+    Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running; onActivated: runner.build() }
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
     Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
@@ -276,6 +293,54 @@ ApplicationWindow {
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
                         onClicked: win.request("save")
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 20
+                        color: theme.colors.selection
+                    }
+
+                    ToolButton {
+                        text: qsTr("Run")
+                        font.pixelSize: 13
+                        font.bold: true
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running
+                        onClicked: runner.run()
+                    }
+                    ToolButton {
+                        text: qsTr("Stop")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: runner.running
+                        onClicked: runner.stop()
+                    }
+                    ToolButton {
+                        text: qsTr("Check")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running
+                        onClicked: runner.check()
+                    }
+                    ToolButton {
+                        text: qsTr("Format")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running
+                        onClicked: runner.formatDocument()
+                    }
+                    ToolButton {
+                        text: qsTr("Build")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running
+                        onClicked: runner.build()
                     }
 
                     Rectangle {
@@ -601,10 +666,15 @@ ApplicationWindow {
                         }
                     }
 
-                    ProblemsPanel {
+                    BottomPanel {
                         Layout.fillWidth: true
                         expanded: win.problemsOpen
+                        currentTab: win.bottomTab
                         onToggleRequested: win.problemsOpen = !win.problemsOpen
+                        onTabRequested: function(tab) {
+                            win.bottomTab = tab;
+                            win.problemsOpen = true;
+                        }
                     }
                 }
             }
@@ -722,6 +792,11 @@ ApplicationWindow {
                     { keys: "Ctrl+O", action: qsTr("Open file") },
                     { keys: "Ctrl+Shift+O", action: qsTr("Open folder") },
                     { keys: "Ctrl+Shift+M", action: qsTr("Toggle problems") },
+                    { keys: "F5", action: qsTr("Run") },
+                    { keys: "Shift+F5", action: qsTr("Stop") },
+                    { keys: "Ctrl+Shift+K", action: qsTr("Check") },
+                    { keys: "Ctrl+Alt+L", action: qsTr("Format document") },
+                    { keys: "Ctrl+Shift+B", action: qsTr("Build") },
                     { keys: "Ctrl+S", action: qsTr("Save") },
                     { keys: "Ctrl+Shift+S", action: qsTr("Save as") },
                     { keys: "Ctrl+W", action: qsTr("Close tab") },
@@ -882,6 +957,24 @@ ApplicationWindow {
         function onRevealPosition(position) {
             editor.cursorPosition = position;
             editor.forceActiveFocus();
+        }
+    }
+
+    Connections {
+        target: runner
+
+        function onTaskChanged() {
+            if (runner.task.length > 0) {
+                win.bottomTab = 1;
+                win.problemsOpen = true;
+            }
+        }
+
+        function onStatusChanged() {
+            if (runner.status === "failed" && runner.task.length > 0) {
+                win.bottomTab = 1;
+                win.problemsOpen = true;
+            }
         }
     }
 

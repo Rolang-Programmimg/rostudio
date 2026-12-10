@@ -55,6 +55,7 @@ public:
     Q_INVOKABLE bool openPath(const QString &path);
     Q_INVOKABLE bool openFile(const QUrl &url);
     Q_INVOKABLE bool save();
+    Q_INVOKABLE bool saveAllNamed();
     Q_INVOKABLE bool saveAs(const QUrl &url);
     Q_INVOKABLE void openDialog();
     Q_INVOKABLE void saveDialog();
@@ -69,6 +70,7 @@ public:
     Q_INVOKABLE QStringList openPaths() const;
     Q_INVOKABLE int indexOfPath(const QString &path) const;
     Q_INVOKABLE void setText(const QString &text);
+    Q_INVOKABLE void replaceCurrentText(const QString &text);
     Q_INVOKABLE void setCursorPosition(int position);
     Q_INVOKABLE void setScrollPosition(qreal x, qreal y);
     Q_INVOKABLE void clearMessage();

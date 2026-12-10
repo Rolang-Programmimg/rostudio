@@ -49,15 +49,19 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   code actions. Those need editor UI for completion lists, parameter hints,
   and navigation history.
 
-## Step 4 — run, check, format, build
+## Step 4 — run, check, format, build (core done)
 
-- Run configurations: current file or project, arguments, working directory,
-  environment, and `--main-types`.
-- An output/terminal panel with Run, Stop, Rerun, and exit codes.
-- `rolang check --json` in the Problems panel, matching file/line/column.
-- Format document and format-on-save with `rolang fmt`; show formatting
-  errors without losing edits.
-- `rolang build` and `rolang compile` as first-class actions.
+- Run the project entry or current file from the keyboard, saving dirty named
+  files first.
+- An Output panel with Run, Stop, command line, stdout/stderr, and exit codes.
+- `rolang check --json` feeds the same Problems panel and inline markers as the
+  language server, preserving file/line/column.
+- Format the current buffer through `rolang fmt --stdout`, applying it only if
+  the document did not change during formatting.
+- `rolang build` for projects and files.
+- Still to add: run configurations (arguments, working directory, environment,
+  `--main-types`), interactive program input, `rolang compile`,
+  format-on-save, and clickable output paths.
 
 ## Step 5 — navigation and editing
 

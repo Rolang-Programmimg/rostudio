@@ -15,6 +15,7 @@
 #include "backend.h"
 #include "lspclient.h"
 #include "portalfilepicker.h"
+#include "runner.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
 #include "translator.h"
@@ -24,7 +25,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("rostudio");
     app.setOrganizationName("RoStudio");
-    app.setApplicationVersion("0.3.0");
+    app.setApplicationVersion("0.4.0");
 
     // Matches the window to rostudio.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -45,7 +46,12 @@ int main(int argc, char *argv[]) {
     Backend backend(&picker);
     Highlighter highlighter(&theme);
     LspClient lsp(&backend, &workspace);
+    Runner runner(&backend, &workspace);
     QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
+    QObject::connect(&runner, &Runner::checkDiagnosticsReady, &lsp,
+                     [&lsp](const QVector<LspDiagnostic> &diagnostics) {
+                         lsp.setCheckerDiagnostics(diagnostics);
+                     });
 
     auto refreshDiagnostics = [&lsp, &backend, &highlighter] {
         highlighter.setDiagnostics(lsp.diagnosticsForPath(backend.filePath()));
@@ -61,6 +67,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("workspace", &workspace);
     engine.rootContext()->setContextProperty("lsp", &lsp);
+    engine.rootContext()->setContextProperty("runner", &runner);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;

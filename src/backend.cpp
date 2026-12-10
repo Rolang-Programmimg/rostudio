@@ -171,6 +171,40 @@ bool Backend::openFile(const QUrl &url) {
     return openPath(url.toLocalFile());
 }
 
+bool Backend::saveAllNamed() {
+    bool wrote = false;
+    for (Document &document : m_documents) {
+        if (!document.modified() || document.filePath.isEmpty())
+            continue;
+        QSaveFile file(document.filePath);
+        file.setDirectWriteFallback(false);
+        if (!file.open(QIODevice::WriteOnly)) {
+            setMessage(tr("Could not save %1: %2")
+                           .arg(QFileInfo(document.filePath).fileName(), file.errorString()),
+                       true);
+            emit saveFailed();
+            return false;
+        }
+        const QByteArray bytes = document.text.toUtf8();
+        if (file.write(bytes) != bytes.size() || !file.commit()) {
+            setMessage(tr("Could not save %1: %2")
+                           .arg(QFileInfo(document.filePath).fileName(), file.errorString()),
+                       true);
+            emit saveFailed();
+            return false;
+        }
+        document.savedText = document.text;
+        wrote = true;
+    }
+    if (wrote) {
+        m_tabs->refreshAll();
+        refreshModified();
+        emit documentChanged();
+        emit saved();
+    }
+    return true;
+}
+
 bool Backend::save() {
     Document *document = current();
     if (!document) {
@@ -390,6 +424,19 @@ void Backend::setText(const QString &text) {
     refreshModified();
     if (!document->filePath.isEmpty())
         emit documentTextChanged(document->filePath, text);
+}
+
+void Backend::replaceCurrentText(const QString &text) {
+    Document *document = current();
+    if (!document || document->text == text)
+        return;
+    document->text = text;
+    document->cursorPosition = qBound(0, document->cursorPosition, text.size());
+    emit textChanged();
+    refreshModified();
+    if (!document->filePath.isEmpty())
+        emit documentTextChanged(document->filePath, text);
+    emit loaded();
 }
 
 void Backend::setCursorPosition(int position) {

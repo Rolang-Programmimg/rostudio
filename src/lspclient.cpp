@@ -153,7 +153,17 @@ QAbstractItemModel *LspClient::problems() const {
 }
 
 QVector<LspDiagnostic> LspClient::diagnosticsForPath(const QString &path) const {
-    return m_byPath.value(normalizedPath(path));
+    const QString normalized = normalizedPath(path);
+    QVector<LspDiagnostic> result;
+    for (const LspDiagnostic &diagnostic : m_diagnostics)
+        if (diagnostic.path == normalized)
+            result.append(diagnostic);
+    return result;
+}
+
+void LspClient::setCheckerDiagnostics(const QVector<LspDiagnostic> &diagnostics) {
+    m_checkerDiagnostics = diagnostics;
+    rebuildDiagnostics();
 }
 
 void LspClient::start() {
@@ -425,15 +435,17 @@ void LspClient::openDocument(const QString &path, DocumentState &document) {
 }
 
 void LspClient::changeDocument(const QString &path, DocumentState &document) {
-    if (!m_ready || !document.opened || path.isEmpty())
+    if (path.isEmpty())
         return;
-    ++document.version;
-    sendNotification(QStringLiteral("textDocument/didChange"),
-                     QJsonObject{{QStringLiteral("textDocument"),
-                                  QJsonObject{{QStringLiteral("uri"), uriFor(path)},
-                                              {QStringLiteral("version"), document.version}}},
-                                  {QStringLiteral("contentChanges"),
-                                   QJsonArray{QJsonObject{{QStringLiteral("text"), document.text}}}}});
+    if (m_ready && document.opened) {
+        ++document.version;
+        sendNotification(QStringLiteral("textDocument/didChange"),
+                         QJsonObject{{QStringLiteral("textDocument"),
+                                      QJsonObject{{QStringLiteral("uri"), uriFor(path)},
+                                                  {QStringLiteral("version"), document.version}}},
+                                      {QStringLiteral("contentChanges"),
+                                       QJsonArray{QJsonObject{{QStringLiteral("text"), document.text}}}}});
+    }
     clearDiagnosticsFor(path);
 }
 
@@ -455,6 +467,7 @@ void LspClient::rebuildDiagnostics() {
     m_diagnostics.clear();
     for (const QVector<LspDiagnostic> &diagnostics : m_byPath)
         m_diagnostics += diagnostics;
+    m_diagnostics += m_checkerDiagnostics;
     std::sort(m_diagnostics.begin(), m_diagnostics.end(),
               [](const LspDiagnostic &left, const LspDiagnostic &right) {
                   if (left.path != right.path)
@@ -463,15 +476,27 @@ void LspClient::rebuildDiagnostics() {
                       return left.startLine < right.startLine;
                   return left.startCharacter < right.startCharacter;
               });
+    m_diagnostics.erase(std::unique(m_diagnostics.begin(), m_diagnostics.end(),
+                                    [](const LspDiagnostic &left, const LspDiagnostic &right) {
+                                        return left.path == right.path
+                                               && left.startLine == right.startLine
+                                               && left.startCharacter == right.startCharacter
+                                               && left.message == right.message;
+                                    }),
+                        m_diagnostics.end());
     m_problems->endReset();
     emit diagnosticsChanged();
 }
 
 void LspClient::clearDiagnosticsFor(const QString &path) {
-    if (!m_byPath.contains(path))
-        return;
-    m_byPath.remove(path);
-    rebuildDiagnostics();
+    bool changed = m_byPath.remove(path) > 0;
+    const int before = m_checkerDiagnostics.size();
+    m_checkerDiagnostics.removeIf([&path](const LspDiagnostic &diagnostic) {
+        return diagnostic.path == path;
+    });
+    changed = changed || m_checkerDiagnostics.size() != before;
+    if (changed)
+        rebuildDiagnostics();
 }
 
 QString LspClient::normalizedPath(const QString &path) {
