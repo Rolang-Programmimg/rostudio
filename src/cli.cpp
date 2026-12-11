@@ -8,6 +8,11 @@
 #include <QStandardPaths>
 #include <QTextStream>
 
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace {
 
 constexpr int kToolTimeoutMs = 120000;
@@ -42,10 +47,24 @@ ToolResult runTool(const QStringList &arguments, bool forwardStdin = false) {
 #ifdef Q_OS_WIN
         process.setStandardInputFile(QStringLiteral("CON"));
 #else
-        process.setStandardInputFile(QStringLiteral("/dev/stdin"));
+        // In CI and other unattended contexts fd 0 may be closed; opening
+        // /dev/stdin would then fail the whole start. Fall back to a
+        // managed pipe (immediate EOF) only in that case.
+        if (fcntl(STDIN_FILENO, F_GETFD) == -1 && errno == EBADF)
+            process.setInputChannelMode(QProcess::ManagedInputChannel);
+        else
+            process.setStandardInputFile(QStringLiteral("/dev/stdin"));
 #endif
     }
     process.start();
+    if (!process.waitForStarted(5000) && forwardStdin) {
+        // The inherited stdin could not be opened for redirection
+        // (closed or in a state QProcess cannot dup in unattended
+        // contexts). Retry with a managed pipe (immediate EOF).
+        process.setStandardInputFile(QString());
+        process.setInputChannelMode(QProcess::ManagedInputChannel);
+        process.start();
+    }
     if (!process.waitForStarted(5000)) {
         result.error = process.errorString();
         return result;
