@@ -133,6 +133,7 @@ QString fakeDebugger(const QString &directory) {
           "    continue) echo 'finished'; exit 0;;\n"
           "    eval\\ *) printf '@@RODEBUG {\"event\":\"eval\",\"ok\":true,\"type\":\"i64\",\"value\":\"42\"}\\n' >&2;;\n"
           "    set\\ *) printf '@@RODEBUG {\"event\":\"setResult\",\"ok\":true,\"name\":\"x\",\"value\":\"99\"}\\n' >&2; printf '@@RODEBUG {\"event\":\"variables\",\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"99\"}]}\\n' >&2;;\n"
+          "    pause) printf '@@RODEBUG {\"event\":\"stopped\",\"reason\":\"pause\",\"file\":\"%s\",\"line\":5,\"stack\":[{\"name\":\"main\",\"file\":\"%s\",\"line\":5}],\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"5\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    runTo\\ *) printf '@@RODEBUG {\"event\":\"stopped\",\"reason\":\"breakpoint\",\"file\":\"%s\",\"line\":9,\"stack\":[{\"name\":\"main\",\"file\":\"%s\",\"line\":9}],\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"9\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    quit) exit 0;;\n"
           "  esac\n"
@@ -1670,6 +1671,12 @@ private slots:
         QTRY_COMPARE(debug.variables()->index(0, 0).data(DebugVariablesModel::ValueRole).toString(),
                      QString("99"));
 
+        debug.setBreakOnError(true);
+        QVERIFY(debug.breakOnError());
+        debug.sendConsoleCommand(QStringLiteral("vars"));
+        QVERIFY(debug.output().contains(QString("> vars")));
+        debug.pauseExecution(); // already paused: no-op, must not crash
+
         debug.stepOver();
         QTRY_VERIFY(debug.paused());
         QTRY_COMPARE(debug.currentLine(), 4);
@@ -1757,6 +1764,25 @@ private slots:
         runner.runTarget(dir.filePath("missing.ro"));
         QCOMPARE(runner.status(), QString("failed"));
         QVERIFY(runner.output().contains("does not exist"));
+
+        // Interactive input: a toolchain that reads a line from stdin.
+        const QString inputFake = dir.filePath("fake-input-rolang");
+        QVERIFY(write(inputFake,
+                      "#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  run) echo ready; IFS= read -r line; echo \"got:$line\"; exit 0;;\n"
+                      "  *) exit 2;;\n"
+                      "esac\n"));
+        QFile::setPermissions(inputFake, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("ROSTUDIO_ROLANG", inputFake.toUtf8());
+        runner.run();
+        QTRY_VERIFY(runner.output().contains("ready"));
+        runner.writeInput(QStringLiteral("hello input"));
+        QTRY_VERIFY(runner.output().contains("> hello input"));
+        QTRY_VERIFY(runner.output().contains("got:hello input"));
+        QTRY_VERIFY(!runner.running());
+        runner.writeInput(QStringLiteral("late")); // no-op after exit, must not crash
+        qputenv("ROSTUDIO_ROLANG", fakeRolang(dir.path()).toUtf8());
 
         QVERIFY(QDir(dir.path()).mkpath("sub"));
         QVariantMap config;

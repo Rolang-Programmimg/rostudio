@@ -133,6 +133,13 @@ app = "src/main.ro"
   true in the paused frame.
 - **Ctrl+Alt+R** runs to the cursor line (temporary breakpoint). Lines the
   program never executes again simply run to the end.
+- **Log breakpoints**: prefix a breakpoint condition with `log:` and a
+  message template (`log:i is {i}`) to log instead of stopping.
+- **Pause** button pauses a running program at the next statement;
+  **On error** toggles break-on-error (the adapter pauses with the stack and
+  variables intact when the program fails).
+- The **debug console** at the panel’s bottom sends raw adapter commands
+  (`eval …`, `set …`, `vars`, `stack`, `continue`, …) while paused.
 - **Shift+F9** starts a debug session for the project entry, or the current file
   when there is no project. The session pauses at entry and at breakpoints.
 - **F5** continues, **F10** steps over, **F11** steps in, **Shift+F11** steps
@@ -425,8 +432,8 @@ Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
 is complete.
 Step 6
-still needs a DAP adapter, log
-breakpoints, pause-while-running, exception breakpoints, and a debug console. Step 5 still needs
+still needs a DAP adapter and
+pause-while-running polish (pause lands at the next statement). Step 5 still needs
 folding, multi-cursor editing, breadcrumbs, a structure view, and a
 settings/keymap layer. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 is

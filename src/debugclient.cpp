@@ -130,6 +130,8 @@ void DebugClient::start() {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("ROSTUDIO_DEBUG_BREAKPOINTS"), breakpointSpec.join('\n'));
     environment.insert(QStringLiteral("ROSTUDIO_DEBUG_STOP_ON_ENTRY"), QStringLiteral("1"));
+    environment.insert(QStringLiteral("ROSTUDIO_DEBUG_BREAK_ON_ERROR"),
+                       m_breakOnError ? QStringLiteral("1") : QStringLiteral("0"));
 
     m_target = target;
     m_active = true;
@@ -378,6 +380,38 @@ void DebugClient::setVariable(const QString &name, const QString &value) {
     sendCommand(QStringLiteral("set ") + name.trimmed() + QStringLiteral(" = ") + value.trimmed());
 }
 
+void DebugClient::pauseExecution() {
+    if (!m_active || m_paused)
+        return;
+    sendCommand(QStringLiteral("pause"));
+}
+
+void DebugClient::setBreakOnError(bool on) {
+    if (on == m_breakOnError)
+        return;
+    m_breakOnError = on;
+    emit breakOnErrorChanged();
+    if (m_active && m_paused)
+        sendCommand(on ? QStringLiteral("breakOnError on") : QStringLiteral("breakOnError off"));
+}
+
+void DebugClient::sendConsoleCommand(const QString &command) {
+    const QString trimmed = command.trimmed();
+    if (!m_active || trimmed.isEmpty())
+        return;
+    appendOutput(QStringLiteral("> ") + trimmed + QLatin1Char('\n'));
+    sendCommand(trimmed);
+    if (trimmed == QLatin1String("continue") || trimmed == QLatin1String("next")
+        || trimmed == QLatin1String("stepIn") || trimmed == QLatin1String("stepOut")
+        || trimmed.startsWith(QStringLiteral("runTo "))) {
+        if (m_paused) {
+            m_paused = false;
+            setStatus(QStringLiteral("running"));
+            emit pausedChanged();
+        }
+    }
+}
+
 void DebugClient::handleMessage(const QJsonObject &message) {
     const QString event = message.value(QStringLiteral("event")).toString();
     if (event == QLatin1String("stopped")) {
@@ -421,6 +455,18 @@ void DebugClient::handleMessage(const QJsonObject &message) {
         const bool ok = message.value(QStringLiteral("ok")).toBool();
         emit setResultReceived(ok, message.value(QStringLiteral("name")).toString(),
                                message.value(QStringLiteral("error")).toString());
+    } else if (event == QLatin1String("log")) {
+        const QString file = QFileInfo(message.value(QStringLiteral("file")).toString()).fileName();
+        appendOutput(QStringLiteral("[%1:%2] %3\n")
+                         .arg(file)
+                         .arg(message.value(QStringLiteral("line")).toInt())
+                         .arg(message.value(QStringLiteral("message")).toString()));
+    } else if (event == QLatin1String("breakOnError")) {
+        const bool enabled = message.value(QStringLiteral("enabled")).toBool();
+        if (enabled != m_breakOnError) {
+            m_breakOnError = enabled;
+            emit breakOnErrorChanged();
+        }
     } else if (event == QLatin1String("stack")) {
         setStack(message.value(QStringLiteral("stack")).toArray());
     } else if (event == QLatin1String("variables")) {

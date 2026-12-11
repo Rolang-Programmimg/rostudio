@@ -1850,6 +1850,14 @@ ApplicationWindow {
                 color: theme.foreground
             }
 
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Prefix with log: to log the message instead of stopping; use {expr} placeholders for values.")
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+                color: theme.colors.muted || theme.foreground
+            }
+
             TextField {
                 id: breakpointField
                 objectName: "breakpointField"

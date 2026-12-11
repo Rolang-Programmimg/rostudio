@@ -447,6 +447,14 @@ void Runner::formatDocument() {
     }
 }
 
+void Runner::writeInput(const QString &text) {
+    if (!m_running || !m_process)
+        return;
+    m_process->write(text.toUtf8() + '\n');
+    m_process->waitForBytesWritten(50);
+    appendOutput(QStringLiteral("> ") + text + QLatin1Char('\n'));
+}
+
 void Runner::stop() {
     if (!m_running)
         return;
@@ -514,6 +522,7 @@ bool Runner::startTask(Task task, const QStringList &arguments, const QString &w
     m_process->setArguments(arguments);
     m_process->setWorkingDirectory(workingDirectory);
     m_process->setProcessEnvironment(environment);
+    m_process->setInputChannelMode(QProcess::ManagedInputChannel);
     m_process->start();
     return true;
 }

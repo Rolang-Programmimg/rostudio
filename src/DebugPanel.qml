@@ -91,6 +91,17 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             ToolButton {
+                text: qsTr("Pause")
+                font.pixelSize: 10
+                focusPolicy: Qt.NoFocus
+                enabled: debug.active && !debug.paused
+                Material.roundedScale: theme.radius
+                Accessible.name: qsTr("Pause")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Pause")
+                onClicked: debug.pauseExecution()
+            }
+            ToolButton {
                 text: "■"
                 Accessible.name: qsTr("Stop debugging")
                 font.pixelSize: 11
@@ -392,11 +403,59 @@ Rectangle {
             }
         }
 
-        Label {
+        RowLayout {
             Layout.fillWidth: true
-            text: qsTr("%Ln breakpoints", "", debug.breakpointCount)
-            font.pixelSize: 10
-            color: theme.colors.muted || theme.foreground
+            spacing: 6
+
+            TextField {
+                id: consoleField
+                objectName: "consoleField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Debug console…")
+                font.pixelSize: 11
+                font.family: "JetBrainsMono Nerd Font"
+                Accessible.name: qsTr("Debug console")
+                onAccepted: {
+                    debug.sendConsoleCommand(text);
+                    text = "";
+                }
+            }
+            Button {
+                text: qsTr("Send")
+                font.pixelSize: 11
+                flat: true
+                focusPolicy: Qt.NoFocus
+                enabled: debug.active && consoleField.text.trim().length > 0
+                Material.roundedScale: theme.radius
+                onClicked: {
+                    debug.sendConsoleCommand(consoleField.text);
+                    consoleField.text = "";
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("%Ln breakpoints", "", debug.breakpointCount)
+                font.pixelSize: 10
+                color: theme.colors.muted || theme.foreground
+            }
+            ToolButton {
+                text: qsTr("On error")
+                font.pixelSize: 10
+                checkable: true
+                checked: debug.breakOnError
+                focusPolicy: Qt.NoFocus
+                Material.roundedScale: theme.radius
+                Accessible.name: qsTr("Break on error")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Break on error")
+                onClicked: debug.setBreakOnError(!debug.breakOnError)
+            }
         }
     }
 }

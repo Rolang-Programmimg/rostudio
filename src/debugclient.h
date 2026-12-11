@@ -38,6 +38,7 @@ class DebugClient : public QObject {
     Q_PROPERTY(QString evalValue READ evalValue NOTIFY evalChanged)
     Q_PROPERTY(QString evalType READ evalType NOTIFY evalChanged)
     Q_PROPERTY(QString evalError READ evalError NOTIFY evalChanged)
+    Q_PROPERTY(bool breakOnError READ breakOnError NOTIFY breakOnErrorChanged)
 
 public:
     explicit DebugClient(Backend *backend, Workspace *workspace, QObject *parent = nullptr);
@@ -60,6 +61,7 @@ public:
     QString evalValue() const { return m_evalValue; }
     QString evalType() const { return m_evalType; }
     QString evalError() const { return m_evalError; }
+    bool breakOnError() const { return m_breakOnError; }
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -78,6 +80,9 @@ public:
     Q_INVOKABLE void removeWatch(int index);
     Q_INVOKABLE void evaluate(const QString &expression);
     Q_INVOKABLE void setVariable(const QString &name, const QString &value);
+    Q_INVOKABLE void pauseExecution();
+    Q_INVOKABLE void setBreakOnError(bool on);
+    Q_INVOKABLE void sendConsoleCommand(const QString &command);
 
 signals:
     void activeChanged();
@@ -90,6 +95,7 @@ signals:
     void watchesChanged();
     void evalChanged();
     void setResultReceived(bool ok, const QString &name, const QString &error);
+    void breakOnErrorChanged();
 
 private:
     void setStatus(const QString &status);
@@ -134,4 +140,5 @@ private:
     QString m_evalValue;
     QString m_evalType;
     QString m_evalError;
+    bool m_breakOnError = false;
 };

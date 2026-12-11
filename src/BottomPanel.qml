@@ -13,6 +13,15 @@ Rectangle {
     property bool expanded: false
     property int currentTab: 0
     property int currentProblem: -1
+    property string outputHtml: {
+        const escaped = runner.output.replace(/&/g, "&amp;")
+                                     .replace(/</g, "&lt;")
+                                     .replace(/>/g, "&gt;");
+        return escaped.replace(/(\/[^\s<"]+?\.(?:ro|toml|c|h))(?::(\d+))?(?::(\d+))?/g,
+            function(full, path, line, column) {
+                return '<a href="file://' + path + '#' + (line || "1") + '">' + full + '</a>';
+            });
+    }
     property int searchFocusRequest: 0
     property bool searchFocusReplace: false
     signal toggleRequested()
@@ -452,26 +461,77 @@ Rectangle {
             }
 
             Item {
-                ScrollView {
-                    id: outputScroll
-                    anchors.fill: parent
-                    clip: true
+                id: outputPage
 
-                    TextArea {
-                        id: outputArea
-                        objectName: "outputArea"
-                        width: outputScroll.width
-                        readOnly: true
-                        text: runner.output
-                        wrapMode: TextArea.Wrap
-                        selectByMouse: true
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
-                        color: theme.foreground
-                        selectionColor: theme.accent
-                        selectedTextColor: theme.accentForeground
-                        background: null
-                        padding: 10
+                function sendInput() {
+                    if (programInput.text.length === 0)
+                        return;
+                    runner.writeInput(programInput.text);
+                    programInput.clear();
+                    programInput.forceActiveFocus();
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    ScrollView {
+                        id: outputScroll
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+
+                        TextArea {
+                            id: outputArea
+                            objectName: "outputArea"
+                            width: outputScroll.width
+                            readOnly: true
+                            text: root.outputHtml
+                            textFormat: TextEdit.RichText
+                            wrapMode: TextArea.Wrap
+                            selectByMouse: true
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 11
+                            color: theme.foreground
+                            selectionColor: theme.accent
+                            selectedTextColor: theme.accentForeground
+                            background: null
+                            padding: 10
+                            onLinkActivated: function(link) {
+                                const value = String(link);
+                                const hash = value.indexOf("#");
+                                const rawPath = hash >= 0 ? value.substring(0, hash) : value;
+                                const path = decodeURIComponent(rawPath.replace("file://", ""));
+                                const line = hash >= 0 ? (parseInt(value.substring(hash + 1)) || 1) : 1;
+                                root.locationRequested(path, line, 1);
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.margins: 6
+                        spacing: 6
+                        visible: runner.running
+
+                        TextField {
+                            id: programInput
+                            objectName: "programInput"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Program input")
+                            font.pixelSize: 12
+                            font.family: "JetBrainsMono Nerd Font"
+                            Accessible.name: qsTr("Program input")
+                            onAccepted: outputPage.sendInput()
+                        }
+                        Button {
+                            text: qsTr("Send")
+                            font.pixelSize: 11
+                            focusPolicy: Qt.NoFocus
+                            enabled: programInput.text.length > 0
+                            Material.roundedScale: theme.radius
+                            onClicked: outputPage.sendInput()
+                        }
                     }
                 }
 

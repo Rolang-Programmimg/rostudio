@@ -29,11 +29,22 @@ QString rolangExecutable() {
     return QStandardPaths::findExecutable(QStringLiteral("rolang"));
 }
 
-ToolResult runTool(const QStringList &arguments) {
+ToolResult runTool(const QStringList &arguments, bool forwardStdin = false) {
     ToolResult result;
     QProcess process;
     process.setProgram(rolangExecutable());
     process.setArguments(arguments);
+    if (forwardStdin) {
+        // `rostudio run` is transparent: the program reads the same
+        // stdin we do (terminal typing, or `echo hi | rostudio run`).
+        // Without this, QProcess gives the child a pipe nobody writes
+        // to and any readln() in the program blocks forever.
+#ifdef Q_OS_WIN
+        process.setStandardInputFile(QStringLiteral("CON"));
+#else
+        process.setStandardInputFile(QStringLiteral("/dev/stdin"));
+#endif
+    }
     process.start();
     if (!process.waitForStarted(5000)) {
         result.error = process.errorString();
@@ -227,7 +238,7 @@ int formatCommand(const QString &path, bool checkOnly, bool json) {
 int runCommand(const QString &path, bool json, const QStringList &programArgs) {
     QStringList arguments{QStringLiteral("run"), path};
     arguments += programArgs;
-    const ToolResult result = runTool(arguments);
+    const ToolResult result = runTool(arguments, true);
     if (!result.started)
         return fail(QStringLiteral("Could not start rolang: %1").arg(result.error), json, path);
     if (result.timedOut)

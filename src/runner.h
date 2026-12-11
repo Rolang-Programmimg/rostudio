@@ -46,6 +46,7 @@ public:
     Q_INVOKABLE void compile();
     Q_INVOKABLE void formatDocument();
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void writeInput(const QString &text);
     Q_INVOKABLE void rerun();
 
 signals:

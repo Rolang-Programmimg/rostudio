@@ -106,8 +106,12 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Variable editing: double-click a variable in the Debug panel; the adapter
   evaluates the new expression, converts it to the declared type, assigns
   (through shared cells for captures), and re-emits variables.
-- Still to add: log breakpoints, pause-while-running, exception breakpoints,
-  and a debug console.
+- Log breakpoints (`log:` condition prefix with `{expr}` message
+  interpolation), pause-while-running (polled from the statement hook), and
+  break-on-error (exception pause with stack/variables), plus a raw debug
+  console in the panel.
+- Still to add: a DAP adapter (the wire protocol is still RoStudio’s own
+  line protocol) and pause polish (pause lands at the next statement).
 
 ## Step 7 — refactoring and tests (core done)
 
