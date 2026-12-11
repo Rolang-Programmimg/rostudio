@@ -128,15 +128,13 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   bar, and icon-only controls.
 - Still to add: publishing the release artifact and package updates.
 
-## Step 10 — publish a download link
+## Step 10 — publish a download link (done)
 
-- Push RoStudio to a public GitHub repository (`gh` is already logged in).
+- RoStudio is public at `github.com/Rolang-Programmimg/rostudio`.
 - Tag releases (`vX.Y.Z`); `.github/workflows/release.yml` builds, tests,
   packages with `bin/release`, and uploads the tarball to a GitHub Release.
-- Share the stable link
-  `https://github.com/<owner>/rostudio/releases/latest/download/rostudio-<version>-linux-x86_64.tar.gz`
-  — clicking it starts the download directly, no navigating the release page.
-- Put a Download section near the top of the README with that link and the
-  three install commands; verify the link in a fresh browser profile.
-- On each release the `latest` link keeps working; versioned assets stay
-  available for pinning.
+- The stable link
+  (`releases/latest/download/rostudio-<version>-linux-x86_64.tar.gz`, updated
+  in the README each release) starts the download directly — verified: the
+  `v0.13.0` asset downloads over HTTP 200 and its binary runs.
+- The README's Download section carries the link and install commands.

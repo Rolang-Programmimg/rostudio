@@ -24,6 +24,19 @@ Package/dependency management, extract/inline, quick fixes, DAP compatibility,
 watches, project-wide search, and completion follow in the
 [roadmap](ROADMAP.md).
 
+## Download
+
+[Download RoStudio for Linux (tarball, latest release)](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.13.0-linux-x86_64.tar.gz)
+
+```sh
+tar -xzf rostudio-0.13.0-linux-x86_64.tar.gz
+./rostudio-0.13.0/install.sh   # installs to ~/.local; set PREFIX to override
+```
+
+Requires Qt 6 and `rolang` on `PATH`. The Arch package remains the normal
+install on Omarchy; every release is also on the
+[releases page](https://github.com/Rolang-Programmimg/rostudio/releases).
+
 ## What works now
 
 ### Automation and robustness
@@ -350,8 +363,7 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 9 is complete except publishing, which is Step 10 (a GitHub release
-download link) in the roadmap. Step 8
+Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
 still needs extract function, quick fixes from the checker, broader inspections
 (parameters, unused imports), and semantic rename through the language server.
