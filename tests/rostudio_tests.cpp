@@ -149,6 +149,7 @@ QString fakeRolang(const QString &directory) {
           "  run) echo \"fake run output args:$* pwd:$(pwd) TESTVAR:${TESTVAR:-}\"; exit 0;;\n"
           "  check) printf '{\"file\":\"%s\",\"line\":1,\"column\":1,\"code\":4,\"message\":\"fake check\"}\\n' \"$2\"; exit 4;;\n"
           "  fmt) echo '// formatted'; cat \"$3\"; exit 0;;\n"
+          "  compile) echo \"fake compile output $@\"; exit 0;;\n"
           "  build) echo 'fake build output'; exit 0;;\n"
           "  *) echo 'unknown command'; exit 2;;\n"
           "esac\n");
@@ -1310,6 +1311,12 @@ private slots:
         QCOMPARE(theme.syntaxTheme(), QString("omarchy"));
         QVERIFY(theme.minimapVisible());
         QVERIFY(theme.indentGuides());
+        QVERIFY(!theme.formatOnSave());
+        QSignalSpy formatChanged(&theme, &Theme::formatOnSaveChanged);
+        theme.setFormatOnSave(true);
+        QVERIFY(theme.formatOnSave());
+        QCOMPARE(formatChanged.count(), 1);
+        theme.setFormatOnSave(false);
         QSignalSpy minimapChanged(&theme, &Theme::minimapVisibleChanged);
         theme.setMinimapVisible(false);
         QVERIFY(!theme.minimapVisible());
@@ -1332,6 +1339,26 @@ private slots:
         wirelessHighlighter.rehighlight();
         const QColor builtinColor = theme.colors().value(QStringLiteral("cyan")).value<QColor>();
         QCOMPARE(colorAt(wireless.firstBlock(), 0), builtinColor.name());
+
+        // The full wifi/blues surface, including the chained
+        // create_password method on the bool result, highlights too.
+        QTextDocument radio;
+        const QString radioText = QStringLiteral(
+            "start_wifi_hotspot(\"Net\", \"password123\");\n"
+            "wifi_hotspot_active();\n"
+            "stop_wifi_hotspot();\n"
+            "name_and_start_blues(\"My Blues\").create_password(\"1234\");\n"
+            "set_bluetooth_discoverable(true);\n"
+            "bluetooth_name();\n");
+        radio.setPlainText(radioText);
+        RoHighlighter radioHighlighter(&radio, &theme);
+        radioHighlighter.rehighlight();
+        for (int line = 0; line < 6; ++line)
+            QCOMPARE(colorAt(radio.findBlockByNumber(line), 0), builtinColor.name());
+        const int passwordAt = radioText.indexOf(QStringLiteral("create_password"));
+        const int passwordLine = radioText.left(passwordAt).count(QLatin1Char('\n'));
+        const int passwordCol = passwordAt - (radioText.lastIndexOf(QLatin1Char('\n'), passwordAt) + 1);
+        QCOMPARE(colorAt(radio.findBlockByNumber(passwordLine), passwordCol), builtinColor.name());
 
         QTextDocument modDoc;
         modDoc.setPlainText(QStringLiteral("rolang::mod::<esp32>\ncreate_file \"x\";\n"));
@@ -1703,6 +1730,14 @@ private slots:
         QTRY_VERIFY(!runner.running());
         QCOMPARE(runner.status(), QString("success"));
         QVERIFY(runner.output().contains("fake build output"));
+
+        runner.compile();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains("fake compile output"));
+        QVERIFY(runner.output().contains("compile"));
+        QVERIFY(runner.output().contains("-o"));
+        QVERIFY(runner.output().contains("tool"));
 
         runner.runTarget(file);
         QTRY_VERIFY(!runner.running());

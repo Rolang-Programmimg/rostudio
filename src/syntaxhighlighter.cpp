@@ -60,6 +60,8 @@ const QSet<QString> &builtins() {
         "prt_", "prt", "eprt_", "eprt", "readln", "read_file", "write_file",
         "file_exists", "parse_i64", "parse_f64", "chr", "ord",
         "ex_cmd", "ex_lang", "name_and_start_wifi", "name_and_start_blues",
+        "start_wifi_hotspot", "stop_wifi_hotspot", "wifi_hotspot_active",
+        "set_bluetooth_discoverable", "bluetooth_name", "create_password",
         "create_file", "open_file", "write_file_newline", "close_file", "read_text",
         "list_files", "file_size", "current_folder", "change_folder", "make_folder",
         "remove_folder", "copy_file", "move_file", "rename_file", "delete_file",
