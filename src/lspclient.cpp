@@ -723,11 +723,13 @@ void LspClient::handleResponse(const QJsonObject &message) {
         const QJsonArray array = result.isObject()
                                      ? result.toObject().value(QStringLiteral("items")).toArray()
                                      : result.toArray();
+        QSet<QString> seenLabels;
         for (const QJsonValue &value : array) {
             const QJsonObject item = value.toObject();
             const QString label = item.value(QStringLiteral("label")).toString();
-            if (label.isEmpty())
+            if (label.isEmpty() || seenLabels.contains(label))
                 continue;
+            seenLabels.insert(label);
             QVariantMap entry;
             entry.insert(QStringLiteral("label"), label);
             entry.insert(QStringLiteral("kind"), item.value(QStringLiteral("kind")).toInt());

@@ -209,9 +209,10 @@ app = "src/main.ro"
 - The project panel's **Outline** lists the current file's top-level
   functions, types, and globals from the language server; click to jump.
 - **Ctrl+Space** opens code completion (keywords, types, builtins for the
-  file's imports, statement starters for the DSL imports, device words for
-  the esp32/arduino/raspberrypi/flipper mods, and symbols declared in the
-  file); type to filter, Up/Down to choose, Enter to insert.
+  file's imports — including the full wifi/blues radio API and the chained
+  `create_password` — statement starters for the DSL imports, device words
+  for the esp32/arduino/raspberrypi/flipper mods, and symbols declared in
+  the file); type to filter, Up/Down to choose, Enter to insert.
 - Signature help appears automatically inside a call, with the active
   parameter underlined.
 - **Ctrl+T** searches symbols across the workspace (the server scans the
