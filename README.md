@@ -46,7 +46,7 @@ remains the normal install on Omarchy; every release is also on the
 - **Agent commands** run without opening a window:
   - `rostudio check <file|folder> [--json]`
   - `rostudio format <file> [--check] [--json]`
-  - `rostudio run <file|folder> [--json]`
+  - `rostudio run <file|folder> [--json] [-- <program args...>]` — everything after `--` is passed to the program (how `CLI`-import programs get their arguments)
   - `rostudio open <file|folder> [--line N] [--json]`
   - `rostudio --version`, `rostudio help`
 - JSON results go to stdout; diagnostics exit `1`; usage or toolchain failures
@@ -188,6 +188,10 @@ app = "src/main.ro"
   a temporary file, so unsaved text can be formatted without touching disk. The
   result is only applied if the document did not change while formatting.
 - **Ctrl+Shift+B** builds the current project or file with `rolang build`.
+- **Ctrl+Shift+C** compiles to a native binary with `rolang compile -o`
+  (output named after the entry file, beside it).
+- **Format on save** (palette toggle, persisted): every save re-formats the
+  buffer through `rolang fmt` immediately afterwards.
 - The bottom tool window switches between **Problems**, **Output**, **Tests**,
   **Tasks**, and **Git** and stays visible with its diagnostic count when collapsed.
 
@@ -355,6 +359,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+K` | Check |
 | `Ctrl+Alt+L` | Format the current document |
 | `Ctrl+Shift+B` | Build |
+| `Ctrl+Shift+C` | Compile to native binary |
 | `Ctrl+Q` | Quit, asking first if there are changes |
 | `Tab` / `Shift+Tab` | Indent / outdent |
 | `F1` | Show or hide this list |

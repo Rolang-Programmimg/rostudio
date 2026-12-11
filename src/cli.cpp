@@ -93,7 +93,8 @@ void printUsage() {
     writeLine(QStringLiteral("  rostudio open <file|folder> [--line N]      Open in the IDE"));
     writeLine(QStringLiteral("  rostudio check <file|folder> [--json]       Check with rolang"));
     writeLine(QStringLiteral("  rostudio format <file> [--check] [--json]   Format, or report formatting"));
-    writeLine(QStringLiteral("  rostudio run <file|folder> [--json]         Run with rolang"));
+    writeLine(QStringLiteral("  rostudio run <file|folder> [--json] [-- <program args...>]"));
+    writeLine(QStringLiteral("                                            Run with rolang; args after -- go to the program"));
     writeLine(QString());
     writeLine(QStringLiteral("JSON results go to stdout; diagnostics and errors use exit code 1."));
     writeLine(QStringLiteral("Exit code 2 means the command or rolang itself failed."));
@@ -223,8 +224,10 @@ int formatCommand(const QString &path, bool checkOnly, bool json) {
     return 0;
 }
 
-int runCommand(const QString &path, bool json) {
-    const ToolResult result = runTool({QStringLiteral("run"), path});
+int runCommand(const QString &path, bool json, const QStringList &programArgs) {
+    QStringList arguments{QStringLiteral("run"), path};
+    arguments += programArgs;
+    const ToolResult result = runTool(arguments);
     if (!result.started)
         return fail(QStringLiteral("Could not start rolang: %1").arg(result.error), json, path);
     if (result.timedOut)
@@ -276,8 +279,20 @@ int Cli::run(const QStringList &arguments) {
     bool json = false;
     bool checkOnly = false;
     QString path;
+    QStringList programArgs;
     for (int i = 2; i < arguments.size(); ++i) {
         const QString argument = arguments.at(i);
+        if (argument == QLatin1String("--")) {
+            // Everything after -- is for the program, not for rostudio
+            // (this is how CLI-import programs receive their arguments).
+            if (command != QLatin1String("run")) {
+                writeError(QStringLiteral("rostudio: -- is only valid for run"));
+                return 2;
+            }
+            for (++i; i < arguments.size(); ++i)
+                programArgs.append(arguments.at(i));
+            break;
+        }
         if (argument == QLatin1String("--json")) {
             json = true;
         } else if (argument == QLatin1String("--check") && command == QLatin1String("format")) {
@@ -307,5 +322,5 @@ int Cli::run(const QStringList &arguments) {
         return checkCommand(path, json);
     if (command == QLatin1String("format"))
         return formatCommand(path, checkOnly, json);
-    return runCommand(path, json);
+    return runCommand(path, json, programArgs);
 }

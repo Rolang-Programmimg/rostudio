@@ -76,8 +76,9 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Named run configurations persisted in settings: target, quote-aware
   arguments, working directory, `KEY=VALUE` environment, and `--main-types`;
   runnable from the palette or Ctrl+Shift+R.
-- Still to add: interactive program input, `rolang compile`, format-on-save,
-  and clickable output paths.
+- `rolang compile` to a native binary (toolbar/palette/Ctrl+Shift+C) and an
+  optional persisted format-on-save.
+- Still to add: interactive program input and clickable output paths.
 
 ## Step 5 — navigation and editing (core done)
 

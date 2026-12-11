@@ -69,6 +69,8 @@ ApplicationWindow {
         { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
         { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
+        { title: qsTr("Compile to native binary"), subtitle: "Ctrl+Shift+C", action: "compile" },
+        { title: qsTr("Toggle format on save"), action: "toggleFormatOnSave" },
         { title: qsTr("Show Git"), subtitle: "Ctrl+Shift+G", action: "showGit" },
         { title: qsTr("Show tasks"), subtitle: "Ctrl+Alt+Shift+T", action: "showTasks" },
         { title: qsTr("Run active configuration"), subtitle: "Ctrl+Shift+R", action: "runActiveConfig" },
@@ -650,6 +652,10 @@ ApplicationWindow {
             runner.formatDocument();
         } else if (action === "build") {
             runner.build();
+        } else if (action === "compile") {
+            runner.compile();
+        } else if (action === "toggleFormatOnSave") {
+            theme.setFormatOnSave(!theme.formatOnSave);
         } else if (action === "find") {
             win.openFind(false);
         } else if (action === "replace") {
@@ -763,6 +769,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+K"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.check() }
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.formatDocument() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.build() }
+    Shortcut { sequence: "Ctrl+Shift+C"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.compile() }
     Shortcut { sequence: "Shift+F9"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: debug.start() }
     Shortcut { sequence: "F9"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.toggleBreakpoint() }
     Shortcut { sequence: "F10"; enabled: !win.dialogOpen && debug.paused; onActivated: debug.stepOver() }
@@ -959,6 +966,14 @@ ApplicationWindow {
                         Material.roundedScale: theme.radius
                         enabled: !runner.running && !debug.active
                         onClicked: runner.build()
+                    }
+                    ToolButton {
+                        text: qsTr("Compile")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        enabled: !runner.running && !debug.active
+                        onClicked: runner.compile()
                     }
                     ToolButton {
                         text: qsTr("Tasks")
@@ -2284,6 +2299,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Shift+K", action: qsTr("Check") },
                     { keys: "Ctrl+Alt+L", action: qsTr("Format document") },
                     { keys: "Ctrl+Shift+B", action: qsTr("Build") },
+                    { keys: "Ctrl+Shift+C", action: qsTr("Compile to native binary") },
                     { keys: "Ctrl+S", action: qsTr("Save") },
                     { keys: "Ctrl+Shift+S", action: qsTr("Save as") },
                     { keys: "Ctrl+W", action: qsTr("Close tab") },

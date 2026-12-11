@@ -43,6 +43,7 @@ public:
     Q_INVOKABLE void runTarget(const QString &path);
     Q_INVOKABLE void runConfiguration(const QVariantMap &config);
     Q_INVOKABLE void buildTarget(const QString &path);
+    Q_INVOKABLE void compile();
     Q_INVOKABLE void formatDocument();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void rerun();
@@ -61,6 +62,7 @@ private:
         Check,
         Build,
         Format,
+        Compile,
     };
 
     Task taskType() const { return m_task; }

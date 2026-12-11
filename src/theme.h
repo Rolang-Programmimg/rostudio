@@ -23,6 +23,7 @@ class Theme : public QObject {
     Q_PROPERTY(QString syntaxTheme READ syntaxTheme NOTIFY syntaxThemeChanged)
     Q_PROPERTY(bool minimapVisible READ minimapVisible NOTIFY minimapVisibleChanged)
     Q_PROPERTY(bool indentGuides READ indentGuides NOTIFY indentGuidesChanged)
+    Q_PROPERTY(bool formatOnSave READ formatOnSave NOTIFY formatOnSaveChanged)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -43,6 +44,8 @@ public:
     bool minimapVisible() const { return m_minimapVisible; }
     Q_INVOKABLE void setMinimapVisible(bool visible);
     bool indentGuides() const { return m_indentGuides; }
+    bool formatOnSave() const { return m_formatOnSave; }
+    Q_INVOKABLE void setFormatOnSave(bool format);
     Q_INVOKABLE void setIndentGuides(bool guides);
 
     struct Palette {
@@ -56,6 +59,7 @@ signals:
     void syntaxThemeChanged();
     void minimapVisibleChanged();
     void indentGuidesChanged();
+    void formatOnSaveChanged();
 
 private:
     QColor color(const QString &key) const;
@@ -66,6 +70,7 @@ private:
     QString m_syntaxTheme = QStringLiteral("omarchy");
     bool m_minimapVisible = true;
     bool m_indentGuides = true;
+    bool m_formatOnSave = false;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
     QFileSystemWatcher m_watcher;

@@ -123,6 +123,15 @@ int main(int argc, char *argv[]) {
                              .toString());
     theme.setMinimapVisible(settings.value(QStringLiteral("editor/minimap"), true).toBool());
     theme.setIndentGuides(settings.value(QStringLiteral("editor/indentGuides"), true).toBool());
+    theme.setFormatOnSave(settings.value(QStringLiteral("editor/formatOnSave"), false).toBool());
+    QObject::connect(&theme, &Theme::formatOnSaveChanged, &settings, [&settings, &theme] {
+        settings.setValue(QStringLiteral("editor/formatOnSave"), theme.formatOnSave());
+        settings.sync();
+    });
+    QObject::connect(&backend, &Backend::saved, &runner, [&theme, &runner] {
+        if (theme.formatOnSave() && !runner.running())
+            runner.formatDocument();
+    });
     QObject::connect(&theme, &Theme::minimapVisibleChanged, &settings, [&settings, &theme] {
         settings.setValue(QStringLiteral("editor/minimap"), theme.minimapVisible());
         settings.sync();

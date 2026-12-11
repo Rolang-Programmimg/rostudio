@@ -147,6 +147,13 @@ void Theme::setIndentGuides(bool guides) {
     emit indentGuidesChanged();
 }
 
+void Theme::setFormatOnSave(bool format) {
+    if (format == m_formatOnSave)
+        return;
+    m_formatOnSave = format;
+    emit formatOnSaveChanged();
+}
+
 void Theme::refreshRounding() {
     if (m_hyprctl.isEmpty())
         return;

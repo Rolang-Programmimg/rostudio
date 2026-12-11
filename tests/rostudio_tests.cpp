@@ -100,7 +100,7 @@ QString fakeCliRolang(const QString &directory) {
           "case \"$1\" in\n"
           "  check) case \"$2\" in *bad*) printf '{\"file\":\"%s\",\"line\":2,\"column\":3,\"message\":\"bad thing\"}\\n' \"$2\"; exit 1;; *) printf '{\"file\":\"%s\",\"ok\":true}\\n' \"$2\"; exit 0;; esac;;\n"
           "  fmt) if [ \"$2\" = \"--check\" ]; then grep -q messy \"$3\" && { echo differs; exit 1; }; exit 0; else printf 'let x := 1;\\n' > \"$2\"; exit 0; fi;;\n"
-          "  run) echo 'cli out'; echo 'cli err' >&2; exit 7;;\n"
+          "  run) shift; echo \"cli out $*\"; echo 'cli err' >&2; exit 7;;\n"
           "  *) exit 2;;\n"
           "esac\n");
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -991,6 +991,10 @@ private slots:
         QVERIFY(formatted.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(formatted.readAll()), QString("let x := 1;\n"));
         QCOMPARE(Cli::run({"rostudio", "run", good, "--json"}), 7);
+        // Program arguments after -- reach the program untouched,
+        // including ones that start with a dash.
+        QCOMPARE(Cli::run({"rostudio", "run", good, "--json", "--", "go", "--fast"}), 7);
+        QCOMPARE(Cli::run({"rostudio", "check", good, "--", "go"}), 2);
 
         if (oldCommand.isNull())
             qunsetenv("ROSTUDIO_ROLANG");

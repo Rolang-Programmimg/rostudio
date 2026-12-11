@@ -174,6 +174,8 @@ QString Runner::taskName(Task task) const {
         return tr("Build");
     case Task::Format:
         return tr("Format");
+    case Task::Compile:
+        return tr("Compile");
     default:
         return {};
     }
@@ -373,6 +375,44 @@ void Runner::buildTarget(const QString &path) {
               info.absolutePath());
 }
 
+void Runner::compile() {
+    if (m_running)
+        return;
+    m_task = Task::Compile;
+    emit taskChanged();
+    if (!prepareFile())
+        return;
+
+    QString target;
+    QString directory;
+    QString output;
+    auto exeName = [](const QString &base) {
+#if defined(Q_OS_WIN)
+        return base + QStringLiteral(".exe");
+#else
+        return base;
+#endif
+    };
+    if (m_workspace && m_workspace->hasFolder() && !m_workspace->entryPath().isEmpty()) {
+        target = m_workspace->entryPath();
+        directory = m_workspace->rootPath();
+        output = directory + QLatin1Char('/') + exeName(QFileInfo(target).completeBaseName());
+    } else if (m_workspace && m_workspace->hasFolder() && m_workspace->hasManifest()) {
+        target = m_workspace->rootPath();
+        directory = m_workspace->rootPath();
+        output = directory + QLatin1Char('/') + exeName(QFileInfo(directory).fileName());
+    } else if (m_backend && m_backend->hasFile()) {
+        target = m_backend->filePath();
+        directory = m_backend->directory();
+        output = directory + QLatin1Char('/') + exeName(QFileInfo(target).completeBaseName());
+    } else {
+        fail(tr("There is no file or project to compile."));
+        return;
+    }
+    startTask(Task::Compile, {QStringLiteral("compile"), target, QStringLiteral("-o"), output},
+              directory);
+}
+
 void Runner::formatDocument() {
     if (m_running)
         return;
@@ -429,6 +469,9 @@ void Runner::rerun() {
         break;
     case Task::Format:
         formatDocument();
+        break;
+    case Task::Compile:
+        compile();
         break;
     default:
         break;
