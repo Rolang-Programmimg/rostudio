@@ -170,7 +170,7 @@ Rectangle {
         ListView {
             objectName: "debugVariables"
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: Math.min(170, Math.max(60, contentHeight))
             clip: true
             model: debug.variables
             spacing: 1
@@ -207,6 +207,117 @@ Rectangle {
                     color: theme.colors.muted || theme.foreground
                 }
             }
+        }
+
+        Label {
+            text: qsTr("Watches")
+            font.pixelSize: 10
+            font.bold: true
+            color: theme.colors.muted || theme.foreground
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            TextField {
+                id: watchField
+                objectName: "watchField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Watch expression")
+                font.pixelSize: 11
+                font.family: "JetBrainsMono Nerd Font"
+                enabled: debug.paused
+                onAccepted: {
+                    debug.addWatch(text);
+                    text = "";
+                }
+            }
+            Button {
+                text: qsTr("Add")
+                font.pixelSize: 11
+                focusPolicy: Qt.NoFocus
+                enabled: debug.paused && watchField.text.trim().length > 0
+                Material.roundedScale: theme.radius
+                onClicked: {
+                    debug.addWatch(watchField.text);
+                    watchField.text = "";
+                }
+            }
+            Button {
+                text: qsTr("Evaluate")
+                font.pixelSize: 11
+                flat: true
+                focusPolicy: Qt.NoFocus
+                enabled: debug.paused && watchField.text.trim().length > 0
+                Material.roundedScale: theme.radius
+                onClicked: debug.evaluate(watchField.text)
+            }
+        }
+
+        ListView {
+            objectName: "debugWatches"
+            Accessible.name: qsTr("Watches")
+            Accessible.role: Accessible.List
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 30
+            clip: true
+            model: debug.watches
+            spacing: 1
+
+            delegate: RowLayout {
+                id: watchRow
+                required property int index
+                required property var modelData
+                property var entry: modelData
+
+                width: ListView.view.width
+                height: 24
+                spacing: 6
+
+                Label {
+                    Layout.preferredWidth: 110
+                    text: watchRow.entry.expression
+                    elide: Text.ElideRight
+                    font.pixelSize: 11
+                    font.family: "JetBrainsMono Nerd Font"
+                    color: theme.foreground
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: watchRow.entry.error.length > 0 ? watchRow.entry.error
+                                                          : watchRow.entry.type + " = " + watchRow.entry.value
+                    elide: Text.ElideRight
+                    font.pixelSize: 11
+                    font.family: "JetBrainsMono Nerd Font"
+                    color: watchRow.entry.error.length > 0 ? theme.colors.red
+                                                            : theme.colors.muted || theme.foreground
+                }
+                ToolButton {
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    text: "×"
+                    Accessible.name: qsTr("Remove watch")
+                    font.pixelSize: 13
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    onClicked: debug.removeWatch(watchRow.index)
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: debug.evalError.length > 0 || debug.evalValue.length > 0
+            text: debug.evalError.length > 0
+                  ? debug.evalError
+                  : debug.evalType + " = " + debug.evalValue
+            elide: Text.ElideRight
+            font.pixelSize: 11
+            font.family: "JetBrainsMono Nerd Font"
+            color: debug.evalError.length > 0 ? theme.colors.red
+                                               : (theme.colors.muted || theme.foreground)
         }
 
         Label {

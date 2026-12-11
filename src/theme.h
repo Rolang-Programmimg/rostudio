@@ -20,6 +20,7 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(QString syntaxTheme READ syntaxTheme NOTIFY syntaxThemeChanged)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -34,6 +35,9 @@ public:
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    QString syntaxTheme() const { return m_syntaxTheme; }
+    Q_INVOKABLE void setSyntaxTheme(const QString &name);
+    Q_INVOKABLE QStringList syntaxThemes() const;
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -43,6 +47,7 @@ public:
 
 signals:
     void changed();
+    void syntaxThemeChanged();
 
 private:
     QColor color(const QString &key) const;
@@ -50,6 +55,7 @@ private:
     void refreshRounding();
 
     QString m_directory;
+    QString m_syntaxTheme = QStringLiteral("omarchy");
     QHash<QString, QColor> m_colors;
     bool m_light = false;
     QFileSystemWatcher m_watcher;

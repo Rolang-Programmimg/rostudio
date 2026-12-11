@@ -118,6 +118,21 @@ Theme::~Theme() {
     }
 }
 
+QStringList Theme::syntaxThemes() const {
+    return {QStringLiteral("omarchy"), QStringLiteral("onedark"), QStringLiteral("monokai"),
+            QStringLiteral("dracula"), QStringLiteral("solarized-dark"),
+            QStringLiteral("github-dark"), QStringLiteral("github-light"),
+            QStringLiteral("catppuccin"), QStringLiteral("gruvbox")};
+}
+
+void Theme::setSyntaxTheme(const QString &name) {
+    if (!syntaxThemes().contains(name) || name == m_syntaxTheme)
+        return;
+    m_syntaxTheme = name;
+    emit syntaxThemeChanged();
+    emit changed();
+}
+
 void Theme::refreshRounding() {
     if (m_hyprctl.isEmpty())
         return;

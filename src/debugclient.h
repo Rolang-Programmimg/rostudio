@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QQueue>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -32,6 +33,10 @@ class DebugClient : public QObject {
     Q_PROPERTY(int breakpointCount READ breakpointCount NOTIFY breakpointsChanged)
     Q_PROPERTY(QAbstractItemModel *stack READ stack CONSTANT)
     Q_PROPERTY(QAbstractItemModel *variables READ variables CONSTANT)
+    Q_PROPERTY(QVariantList watches READ watches NOTIFY watchesChanged)
+    Q_PROPERTY(QString evalValue READ evalValue NOTIFY evalChanged)
+    Q_PROPERTY(QString evalType READ evalType NOTIFY evalChanged)
+    Q_PROPERTY(QString evalError READ evalError NOTIFY evalChanged)
 
 public:
     explicit DebugClient(Backend *backend, Workspace *workspace, QObject *parent = nullptr);
@@ -49,6 +54,10 @@ public:
     int breakpointCount() const;
     QAbstractItemModel *stack() const { return m_stackModel; }
     QAbstractItemModel *variables() const { return m_variablesModel; }
+    QVariantList watches() const { return m_watches; }
+    QString evalValue() const { return m_evalValue; }
+    QString evalType() const { return m_evalType; }
+    QString evalError() const { return m_evalError; }
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -58,6 +67,9 @@ public:
     Q_INVOKABLE void stepOut();
     Q_INVOKABLE void toggleBreakpoint(const QString &path, int line);
     Q_INVOKABLE QVariantList breakpointLines(const QString &path) const;
+    Q_INVOKABLE void addWatch(const QString &expression);
+    Q_INVOKABLE void removeWatch(int index);
+    Q_INVOKABLE void evaluate(const QString &expression);
 
 signals:
     void activeChanged();
@@ -67,6 +79,8 @@ signals:
     void currentChanged();
     void outputChanged();
     void breakpointsChanged();
+    void watchesChanged();
+    void evalChanged();
 
 private:
     void setStatus(const QString &status);
@@ -77,6 +91,8 @@ private:
     void setStack(const QJsonArray &stack);
     void setVariables(const QJsonArray &variables);
     void sendCommand(const QString &command);
+    void enqueueEval(const QString &expression, int watchIndex);
+    void refreshWatches();
     QString rolangExecutable() const;
     static QString normalizedPath(const QString &path);
 
@@ -99,4 +115,13 @@ private:
     bool m_active = false;
     bool m_paused = false;
     bool m_stopping = false;
+    struct EvalRequest {
+        QString expression;
+        int watchIndex = -1;
+    };
+    QQueue<EvalRequest> m_evalQueue;
+    QVariantList m_watches;
+    QString m_evalValue;
+    QString m_evalType;
+    QString m_evalError;
 };

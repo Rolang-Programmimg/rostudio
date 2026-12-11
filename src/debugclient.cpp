@@ -271,6 +271,57 @@ void DebugClient::readStandardError() {
     }
 }
 
+void DebugClient::addWatch(const QString &expression) {
+    const QString trimmed = expression.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    for (const QVariant &watch : m_watches) {
+        if (watch.toMap().value(QStringLiteral("expression")).toString() == trimmed)
+            return;
+    }
+    QVariantMap entry;
+    entry.insert(QStringLiteral("expression"), trimmed);
+    entry.insert(QStringLiteral("value"), QString());
+    entry.insert(QStringLiteral("type"), QString());
+    entry.insert(QStringLiteral("error"), QString());
+    m_watches.append(entry);
+    emit watchesChanged();
+    if (m_paused)
+        enqueueEval(trimmed, m_watches.size() - 1);
+}
+
+void DebugClient::removeWatch(int index) {
+    if (index < 0 || index >= m_watches.size())
+        return;
+    m_watches.removeAt(index);
+    emit watchesChanged();
+}
+
+void DebugClient::evaluate(const QString &expression) {
+    const QString trimmed = expression.trimmed();
+    if (trimmed.isEmpty() || !m_paused)
+        return;
+    enqueueEval(trimmed, -1);
+}
+
+void DebugClient::enqueueEval(const QString &expression, int watchIndex) {
+    m_evalQueue.enqueue({expression, watchIndex});
+    sendCommand(QStringLiteral("eval ") + expression);
+}
+
+void DebugClient::refreshWatches() {
+    m_evalQueue.clear();
+    if (!m_paused)
+        return;
+    const QVariantList watches = m_watches;
+    for (int i = 0; i < watches.size(); ++i) {
+        const QString expression =
+            watches.at(i).toMap().value(QStringLiteral("expression")).toString();
+        if (!expression.isEmpty())
+            enqueueEval(expression, i);
+    }
+}
+
 void DebugClient::handleMessage(const QJsonObject &message) {
     const QString event = message.value(QStringLiteral("event")).toString();
     if (event == QLatin1String("stopped")) {
@@ -282,6 +333,33 @@ void DebugClient::handleMessage(const QJsonObject &message) {
         setVariables(message.value(QStringLiteral("variables")).toArray());
         emit currentChanged();
         emit pausedChanged();
+        refreshWatches();
+    } else if (event == QLatin1String("eval")) {
+        if (m_evalQueue.isEmpty())
+            return;
+        const EvalRequest request = m_evalQueue.dequeue();
+        const bool ok = message.value(QStringLiteral("ok")).toBool();
+        if (request.watchIndex >= 0) {
+            for (int i = 0; i < m_watches.size(); ++i) {
+                QVariantMap entry = m_watches.at(i).toMap();
+                if (entry.value(QStringLiteral("expression")).toString() != request.expression)
+                    continue;
+                entry.insert(QStringLiteral("value"),
+                             ok ? message.value(QStringLiteral("value")).toString() : QString());
+                entry.insert(QStringLiteral("type"),
+                             ok ? message.value(QStringLiteral("type")).toString() : QString());
+                entry.insert(QStringLiteral("error"),
+                             ok ? QString() : message.value(QStringLiteral("error")).toString());
+                m_watches[i] = entry;
+                break;
+            }
+            emit watchesChanged();
+        } else {
+            m_evalValue = ok ? message.value(QStringLiteral("value")).toString() : QString();
+            m_evalType = ok ? message.value(QStringLiteral("type")).toString() : QString();
+            m_evalError = ok ? QString() : message.value(QStringLiteral("error")).toString();
+            emit evalChanged();
+        }
     } else if (event == QLatin1String("stack")) {
         setStack(message.value(QStringLiteral("stack")).toArray());
     } else if (event == QLatin1String("variables")) {
@@ -314,6 +392,9 @@ void DebugClient::setVariables(const QJsonArray &variables) {
 }
 
 void DebugClient::sendCommand(const QString &command) {
+    if (command == QLatin1String("continue") || command == QLatin1String("next")
+        || command == QLatin1String("stepIn") || command == QLatin1String("stepOut"))
+        m_evalQueue.clear();
     if (!m_process || m_process->state() == QProcess::NotRunning)
         return;
     m_process->write(command.toUtf8() + '\n');

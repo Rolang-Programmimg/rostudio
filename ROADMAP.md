@@ -87,9 +87,11 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Breakpoint gutter and F9 toggling, an entry pause, continue/step over/in/out,
   call stack, local and global variables, and program output.
 - A small `rolang debug` stdin/stderr adapter; DAP compatibility is still to do.
-- Still to add: watches and expression evaluation, conditional/log
-  breakpoints, pause-while-running, exception breakpoints, variable editing,
-  run-to-cursor, and a debug console.
+- Watches and expression evaluation: the debug adapter gained an `eval`
+  command evaluated in the paused frame (errors trapped, never fatal), and
+  the Debug panel refreshes watch expressions on every pause.
+- Still to add: conditional/log breakpoints, pause-while-running, exception
+  breakpoints, variable editing, run-to-cursor, and a debug console.
 
 ## Step 7 — refactoring and tests (core done)
 
@@ -133,6 +135,9 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   saved buffers drop their snapshot and missing files return as untitled tabs.
 - Accessibility names and roles for the editor, tool windows, lists, status
   bar, and icon-only controls.
+- Nine selectable syntax color themes (Omarchy, One Dark, Monokai, Dracula,
+  Solarized Dark, GitHub Dark/Light, Catppuccin, Gruvbox), persisted in
+  settings and independent of the desktop Omarchy theme.
 - Still to add: publishing the release artifact and package updates.
 
 ## Step 10 — publish a download link (done)

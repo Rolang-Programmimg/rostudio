@@ -133,6 +133,9 @@ app = "src/main.ro"
   out, and **Shift+F5** stops.
 - The Debug tool window shows the current location, call stack, local and global
   variables, and the program's output.
+- **Watches**: add expressions in the Debug panel; they are evaluated in the
+  paused frame (`rolang debug` gained an `eval` command) and refresh on every
+  pause. The **Evaluate** button runs a one-off expression.
 - Breakpoints in other files are passed to the debugger at launch and apply to
   the debugged program's module frames.
 - The debugger uses a small line protocol on `rolang debug`'s stderr/stdin so
@@ -225,6 +228,10 @@ app = "src/main.ro"
 - RoLang syntax highlighting: imports, keywords, types, function and class
   names, strings and chars, numbers, comments, operators, and `{format}`
   placeholders.
+- Nine syntax color themes from the command palette (**Syntax theme: …**):
+  Omarchy (follows the desktop palette), One Dark, Monokai, Dracula,
+  Solarized Dark, GitHub Dark, GitHub Light, Catppuccin, and Gruvbox. The
+  choice persists across launches.
 - Tab/Shift+Tab indentation and brace-aware Return indentation.
 
 ### Omarchy
@@ -378,7 +385,7 @@ Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
 is complete.
 Step 6
-still needs a DAP adapter, watches and expression evaluation, conditional and
+still needs a DAP adapter, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and

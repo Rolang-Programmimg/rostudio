@@ -88,6 +88,15 @@ ApplicationWindow {
         { title: qsTr("Code completion"), subtitle: "Ctrl+Space", action: "completion" },
         { title: qsTr("Go to symbol in workspace"), subtitle: "Ctrl+T", action: "workspaceSymbols" },
         { title: qsTr("Code actions"), subtitle: "Ctrl+.", action: "codeActions" },
+        { title: qsTr("Syntax theme: Omarchy"), action: "syntaxTheme:omarchy" },
+        { title: qsTr("Syntax theme: One Dark"), action: "syntaxTheme:onedark" },
+        { title: qsTr("Syntax theme: Monokai"), action: "syntaxTheme:monokai" },
+        { title: qsTr("Syntax theme: Dracula"), action: "syntaxTheme:dracula" },
+        { title: qsTr("Syntax theme: Solarized Dark"), action: "syntaxTheme:solarized-dark" },
+        { title: qsTr("Syntax theme: GitHub Dark"), action: "syntaxTheme:github-dark" },
+        { title: qsTr("Syntax theme: GitHub Light"), action: "syntaxTheme:github-light" },
+        { title: qsTr("Syntax theme: Catppuccin"), action: "syntaxTheme:catppuccin" },
+        { title: qsTr("Syntax theme: Gruvbox"), action: "syntaxTheme:gruvbox" },
         { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
         { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
@@ -575,6 +584,8 @@ ApplicationWindow {
             win.goToWorkspaceSymbol();
         } else if (action === "codeActions") {
             win.requestCodeActions();
+        } else if (action.startsWith("syntaxTheme:")) {
+            theme.setSyntaxTheme(action.substring(12));
         } else if (action === "comment") {
             editor.toggleComment();
         } else if (action === "duplicate") {

@@ -128,6 +128,7 @@ QString fakeDebugger(const QString &directory) {
           "    next|stepIn|stepOut)\n"
           "      printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"step\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"2\\\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    continue) echo 'finished'; exit 0;;\n"
+          "    eval\\ *) printf '@@RODEBUG {\"event\":\"eval\",\"ok\":true,\"type\":\"i64\",\"value\":\"42\"}\\n' >&2;;\n"
           "    quit) exit 0;;\n"
           "  esac\n"
           "done\n");
@@ -1298,6 +1299,27 @@ private slots:
         QVERIFY(!backend.text().contains(QString("let answer")));
     }
 
+    void syntaxThemePalettesApply() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.syntaxTheme(), QString("omarchy"));
+        QVERIFY(theme.syntaxThemes().contains(QString("monokai")));
+        QVERIFY(theme.syntaxThemes().contains(QString("github-light")));
+        theme.setSyntaxTheme(QStringLiteral("bogus"));
+        QCOMPARE(theme.syntaxTheme(), QString("omarchy"));
+
+        QTextDocument document;
+        document.setPlainText(QStringLiteral("let x := 1;\n"));
+        RoHighlighter highlighter(&document, &theme);
+        highlighter.rehighlight();
+
+        QSignalSpy changed(&theme, &Theme::syntaxThemeChanged);
+        theme.setSyntaxTheme(QStringLiteral("monokai"));
+        QCOMPARE(theme.syntaxTheme(), QString("monokai"));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(colorAt(document.firstBlock(), 0), QColor(QStringLiteral("#f92672")).name());
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1458,6 +1480,17 @@ private slots:
         QCOMPARE(debug.variables()->rowCount(), 1);
         QVERIFY(debug.output().contains("program output"));
         QVERIFY(debug.output().contains("Debugging"));
+
+        debug.addWatch(QStringLiteral("x + 1"));
+        QCOMPARE(debug.watches().size(), 1);
+        QTRY_COMPARE(debug.watches().first().toMap().value("value").toString(), QString("42"));
+        QCOMPARE(debug.watches().first().toMap().value("type").toString(), QString("i64"));
+        debug.addWatch(QStringLiteral("x + 1"));
+        QCOMPARE(debug.watches().size(), 1);
+
+        debug.evaluate(QStringLiteral("x * 2"));
+        QTRY_COMPARE(debug.evalValue(), QString("42"));
+        QCOMPARE(debug.evalError(), QString());
 
         debug.stepOver();
         QTRY_VERIFY(debug.paused());

@@ -105,6 +105,13 @@ int main(int argc, char *argv[]) {
 
     QSettings settings;
 
+    theme.setSyntaxTheme(settings.value(QStringLiteral("editor/syntaxTheme"), QStringLiteral("omarchy"))
+                             .toString());
+    QObject::connect(&theme, &Theme::syntaxThemeChanged, &settings, [&settings, &theme] {
+        settings.setValue(QStringLiteral("editor/syntaxTheme"), theme.syntaxTheme());
+        settings.sync();
+    });
+
     // Persist on change, not only on a clean exit: a snapshot manager or a
     // crash should still leave the last workspace recoverable.
     auto saveSession = [&backend, &workspace, &settings] {
