@@ -158,14 +158,15 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   `v0.13.0` asset downloads over HTTP 200 and its binary runs.
 - The README's Download section carries the link and install commands.
 
-## Step 11 — every platform
+## Step 11 — every platform (core done)
 
-- Any Linux distro: verify clean installs on Ubuntu/Debian/Fedora/Arch,
-  document per-distro dependencies (`apt`/`dnf`/`pacman`), and consider an
-  AppImage for a distro-agnostic download.
-- macOS: build for Apple Silicon (and Intel), ship a `.app`/tarball from a
-  `macos-latest` GitHub runner, and note signing/notarization limits.
-- Windows: ship a `.zip` built with `windeployqt` from a `windows-latest`
-  runner, with SmartScreen first-run notes.
-- The Release workflow becomes a matrix (Linux/macOS/Windows) uploading one
-  artifact per platform; the README download section links all three.
+- Release workflow matrix: Linux tarball (Arch container), macOS `.app` zip
+  (Apple Silicon, `rolang` bundled alongside, Qt 6.10 via
+  `macdeployqt`), and Windows `.zip` (`windeployqt`), all uploaded to one
+  GitHub Release per tag. Per-platform `latest/download` links verified.
+- The portal file chooser is Linux-only; macOS/Windows use native dialogs
+  (`NativeFilePicker`), and the task runner uses `cmd.exe` on Windows.
+- Still to add: clean-install verification on Ubuntu/Debian/Fedora (the
+  Linux build is Arch-based; dependencies are documented for `apt`/`dnf`/
+  `pacman` in the README build notes), an AppImage, Intel Macs, signing/
+  notarization, and bundling `rolang` on Windows.
