@@ -9,6 +9,21 @@
 
 #include "filepicker.h"
 
+namespace {
+
+qint64 maximumFileBytes() {
+    const QByteArray configured = qgetenv("ROSTUDIO_MAX_FILE_BYTES");
+    if (!configured.isEmpty()) {
+        bool ok = false;
+        const qint64 value = configured.toLongLong(&ok);
+        if (ok && value > 0)
+            return value;
+    }
+    return 20LL * 1024 * 1024;
+}
+
+} // namespace
+
 Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
     m_tabs = new DocumentListModel(&m_documents, this);
 
@@ -112,6 +127,12 @@ bool Backend::openPath(const QString &path) {
         return false;
     }
 
+    if (info.size() > maximumFileBytes()) {
+        setMessage(tr("Could not open %1: the file is too large to open.").arg(info.fileName()),
+                   true);
+        return false;
+    }
+
     QFile file(info.absoluteFilePath());
     if (!file.open(QIODevice::ReadOnly)) {
         setMessage(tr("Could not open %1: %2").arg(info.fileName(), file.errorString()), true);
@@ -144,6 +165,8 @@ bool Backend::openPath(const QString &path) {
     document.filePath = canonical;
     document.text = contents;
     document.savedText = contents;
+    document.diskSize = info.size();
+    document.diskModified = info.lastModified();
 
     // A first file replaces the empty untitled tab rather than leaving a blank
     // tab beside it.
@@ -194,6 +217,7 @@ bool Backend::saveAllNamed() {
             return false;
         }
         document.savedText = document.text;
+        rememberDiskState(document);
         wrote = true;
     }
     if (wrote) {
@@ -253,6 +277,7 @@ bool Backend::saveAs(const QUrl &url) {
     const QString oldPath = document->filePath;
     document->filePath = path;
     document->savedText = document->text;
+    rememberDiskState(*document);
     refreshModified();
     setMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
     emit documentChanged();
@@ -486,6 +511,74 @@ void Backend::setScrollPosition(qreal x, qreal y) {
     emit scrollPositionChanged();
 }
 
+void Backend::checkExternalChanges() {
+    bool reloaded = false;
+    for (int i = 0; i < m_documents.size(); ++i) {
+        Document &document = m_documents[i];
+        if (document.filePath.isEmpty())
+            continue;
+
+        const QFileInfo info(document.filePath);
+        if (!info.exists()) {
+            if (document.diskSize != -2) {
+                setMessage(tr("%1 was removed on disk.").arg(info.fileName()), true);
+                document.diskSize = -2;
+                document.diskModified = {};
+            }
+            continue;
+        }
+        if (info.size() == document.diskSize && info.lastModified() == document.diskModified)
+            continue;
+
+        if (document.modified()) {
+            setMessage(tr("%1 changed on disk. Your unsaved edits were kept.").arg(info.fileName()),
+                       true);
+            rememberDiskState(document);
+            continue;
+        }
+
+        if (info.size() > maximumFileBytes()) {
+            setMessage(tr("%1 changed on disk but is too large to reload.").arg(info.fileName()),
+                       true);
+            rememberDiskState(document);
+            continue;
+        }
+
+        QFile file(document.filePath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            setMessage(tr("Could not reload %1: %2").arg(info.fileName(), file.errorString()),
+                       true);
+            rememberDiskState(document);
+            continue;
+        }
+        const QByteArray bytes = file.readAll();
+        QStringDecoder decoder(QStringDecoder::Utf8);
+        const QString contents = decoder(bytes);
+        if (bytes.contains('\0') || decoder.hasError()) {
+            setMessage(tr("%1 changed on disk but is not valid UTF-8.").arg(info.fileName()), true);
+            rememberDiskState(document);
+            continue;
+        }
+
+        document.text = contents;
+        document.savedText = contents;
+        document.cursorPosition = qBound(0, document.cursorPosition, contents.size());
+        rememberDiskState(document);
+        reloaded = true;
+        m_tabs->refresh(i);
+        emit documentTextChanged(document.filePath, contents);
+        setMessage(tr("Reloaded %1 from disk.").arg(info.fileName()));
+        if (i == m_current) {
+            emit textChanged();
+            emit modifiedChanged();
+            emit cursorPositionChanged();
+            emit loaded();
+        }
+    }
+    if (reloaded)
+        emit modifiedCountChanged();
+}
+
 void Backend::clearMessage() {
     setMessage(QString());
 }
@@ -542,4 +635,15 @@ void Backend::setMessage(const QString &text, bool error) {
 
 void Backend::setFilePickerMessage(const QString &text) {
     setMessage(text, true);
+}
+
+void Backend::rememberDiskState(Document &document) {
+    const QFileInfo info(document.filePath);
+    if (!info.exists()) {
+        document.diskSize = -2;
+        document.diskModified = {};
+        return;
+    }
+    document.diskSize = info.size();
+    document.diskModified = info.lastModified();
 }

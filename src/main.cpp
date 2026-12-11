@@ -1,18 +1,24 @@
 // rostudio — a focused, native IDE for RoLang.
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QTextStream>
 #include <QTimer>
 #include <QUrl>
+#include <QVariant>
 
 #include "backend.h"
+#include "cli.h"
 #include "debugclient.h"
 #include "gitclient.h"
 #include "lspclient.h"
@@ -26,10 +32,15 @@
 #include "workspace.h"
 
 int main(int argc, char *argv[]) {
+    if (argc > 1 && Cli::isCommand(QString::fromLocal8Bit(argv[1]))) {
+        QCoreApplication app(argc, argv);
+        return Cli::run(app.arguments());
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("rostudio");
     app.setOrganizationName("RoStudio");
-    app.setApplicationVersion("0.8.0");
+    app.setApplicationVersion(QStringLiteral(ROSTUDIO_VERSION));
 
     // Matches the window to rostudio.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -101,12 +112,23 @@ int main(int argc, char *argv[]) {
     // there on the first frame instead of popping in after the welcome state.
     // Without arguments, the last project and its named files come back.
     const QStringList arguments = app.arguments();
+    const bool openCommand = arguments.size() > 1 && arguments.at(1) == "open";
+    const bool jsonOutput = openCommand && arguments.contains("--json");
+    int initialLine = 0;
     bool projectSet = false;
     bool hadArgument = false;
     for (int i = 1; i < arguments.size(); ++i) {
-        if (arguments.at(i).startsWith('-'))
+        const QString argument = arguments.at(i);
+        if (argument == QLatin1String("open") || argument == QLatin1String("--json"))
             continue;
-        const QFileInfo target(arguments.at(i));
+        if (argument == QLatin1String("--line")) {
+            if (i + 1 < arguments.size())
+                initialLine = arguments.at(++i).toInt();
+            continue;
+        }
+        if (argument.startsWith('-'))
+            continue;
+        const QFileInfo target(argument);
         if (target.isDir()) {
             if (!projectSet) {
                 workspace.openFolder(target.absoluteFilePath());
@@ -140,6 +162,20 @@ int main(int argc, char *argv[]) {
     }
 
 
+    if (openCommand && jsonOutput) {
+        QJsonObject opened;
+        opened.insert(QStringLiteral("opened"), true);
+        if (!backend.filePath().isEmpty())
+            opened.insert(QStringLiteral("file"), backend.filePath());
+        if (!workspace.rootPath().isEmpty())
+            opened.insert(QStringLiteral("project"), workspace.rootPath());
+        if (initialLine > 0)
+            opened.insert(QStringLiteral("line"), initialLine);
+        QTextStream out(stdout);
+        out << QJsonDocument(opened).toJson(QJsonDocument::Compact) << '\n';
+        out.flush();
+    }
+
     auto ensureLsp = [&lsp] {
         if (!lsp.isRunning() && lsp.status() != QLatin1String("error"))
             lsp.start();
@@ -153,6 +189,16 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    if (initialLine > 0) {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            if (auto *editor = window->findChild<QObject *>(QStringLiteral("codeEditor"))) {
+                QTimer::singleShot(0, editor, [editor, initialLine] {
+                    QMetaObject::invokeMethod(editor, "goToLine", Q_ARG(QVariant, initialLine));
+                });
+            }
+        }
+    }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

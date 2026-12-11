@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rostudio LANGUAGES CXX)
+project(rostudio VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ target_include_directories(rostudio_core PUBLIC src)
 target_link_libraries(rostudio_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_options(rostudio_core PUBLIC -Wall -Wextra)
+target_compile_definitions(rostudio_core PUBLIC ROSTUDIO_VERSION="${PROJECT_VERSION}")
 
 add_executable(rostudio src/main.cpp src/resources.qrc)
 target_link_libraries(rostudio PRIVATE rostudio_core)

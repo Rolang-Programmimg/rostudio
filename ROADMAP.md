@@ -101,13 +101,13 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Still to add: package/dependency management for `rolang.toml` projects, a
   custom task runner, and build-target selection.
 
-## Step 9 — ship it
+## Step 9 — ship it (core done)
 
-- Performance pass: 100k-line files, incremental highlighting, lazy
-  panels, no GUI-thread file or process stalls.
-- Crash recovery, autosave, external-change detection, and large-file guard
-  rails.
-- Full theme/language/accessibility pass; translated `.desktop` entry.
-- Agent-driveable CLI commands: check, format, open, run, with `--json`.
-- Package recipe in `omacom/omarchy-pkgs`, release tarball, CI, README
-  screenshots, and install docs.
+- Windowless CLI commands for agents: `check`, `format`, `run`, and
+  `open --line`, with `--json` results and useful exit codes.
+- External-change detection that reloads unmodified buffers and protects
+  unsaved edits; a 20 MB open limit and a highlighting cutoff for large files.
+- 100k-line open test, a self-contained `bin/release` tarball with `install.sh`,
+  translated desktop metadata, CI, README screenshots, and install docs.
+- Still to add: crash recovery and autosave backups, a full accessibility pass,
+  and publishing the release artifact/package.

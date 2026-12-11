@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFile>
 #include <QJsonDocument>
@@ -22,6 +23,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "cli.h"
 #include "refactor.h"
 #include "filepicker.h"
 #include "gitclient.h"
@@ -85,6 +87,20 @@ int runGit(const QString &directory, const QStringList &arguments) {
     process.setWorkingDirectory(directory);
     process.start(QStringLiteral("git"), arguments);
     return process.waitForFinished(30000) ? process.exitCode() : -1;
+}
+
+QString fakeCliRolang(const QString &directory) {
+    const QString path = directory + "/fake-cli-rolang";
+    write(path,
+          "#!/bin/sh\n"
+          "case \"$1\" in\n"
+          "  check) case \"$2\" in *bad*) printf '{\"file\":\"%s\",\"line\":2,\"column\":3,\"message\":\"bad thing\"}\\n' \"$2\"; exit 1;; *) printf '{\"file\":\"%s\",\"ok\":true}\\n' \"$2\"; exit 0;; esac;;\n"
+          "  fmt) if [ \"$2\" = \"--check\" ]; then grep -q messy \"$3\" && { echo differs; exit 1; }; exit 0; else printf 'let x := 1;\\n' > \"$2\"; exit 0; fi;;\n"
+          "  run) echo 'cli out'; echo 'cli err' >&2; exit 7;;\n"
+          "  *) exit 2;;\n"
+          "esac\n");
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
 }
 
 QString fakeTestRolang(const QString &directory) {
@@ -931,6 +947,97 @@ private slots:
         QCOMPARE(git.model()->index(0, 0).data(GitFileModel::UntrackedRole).toBool(), true);
     }
 
+    void cliCommandsUseRolangAndJson() {
+        QTemporaryDir dir;
+        const QString good = dir.filePath("good.ro");
+        const QString bad = dir.filePath("bad.ro");
+        const QString messy = dir.filePath("messy.ro");
+        QVERIFY(write(good, "let good := 1;\n"));
+        QVERIFY(write(bad, "let bad := nope;\n"));
+        QVERIFY(write(messy, "let   messy:=1;\n"));
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakeCliRolang(dir.path()).toUtf8());
+
+        QCOMPARE(Cli::run({"rostudio", "check", good, "--json"}), 0);
+        QCOMPARE(Cli::run({"rostudio", "check", bad, "--json"}), 1);
+        QCOMPARE(Cli::run({"rostudio", "check", dir.filePath("missing.ro")}), 2);
+        QCOMPARE(Cli::run({"rostudio", "format", messy, "--check"}), 1);
+        QCOMPARE(Cli::run({"rostudio", "format", messy}), 0);
+        QFile formatted(messy);
+        QVERIFY(formatted.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(formatted.readAll()), QString("let x := 1;\n"));
+        QCOMPARE(Cli::run({"rostudio", "run", good, "--json"}), 7);
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
+    void backendReloadsExternallyChangedFiles() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("external.ro");
+        QVERIFY(write(file, "let x := 1;\n"));
+        Backend backend;
+        QVERIFY(backend.openPath(file));
+        QSignalSpy loaded(&backend, &Backend::loaded);
+
+        QVERIFY(write(file, "let longer := 2;\n"));
+        backend.checkExternalChanges();
+        QCOMPARE(backend.text(), QString("let longer := 2;\n"));
+        QCOMPARE(loaded.count(), 1);
+        QVERIFY(backend.message().contains("Reloaded"));
+        QVERIFY(!backend.modified());
+
+        backend.setText("let local := 3;\n");
+        QVERIFY(backend.modified());
+        QVERIFY(write(file, "let disk := 444444;\n"));
+        backend.checkExternalChanges();
+        QCOMPARE(backend.text(), QString("let local := 3;\n"));
+        QVERIFY(backend.message().contains("changed on disk"));
+
+        QVERIFY(backend.save());
+        QFile saved(file);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(saved.readAll()), QString("let local := 3;\n"));
+        backend.checkExternalChanges();
+        QCOMPARE(backend.text(), QString("let local := 3;\n"));
+    }
+
+    void backendRefusesOversizedFiles() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("big.ro");
+        QVERIFY(write(file, "0123456789abcdefg\n"));
+
+        const QByteArray oldLimit = qgetenv("ROSTUDIO_MAX_FILE_BYTES");
+        qputenv("ROSTUDIO_MAX_FILE_BYTES", "16");
+        Backend backend;
+        QVERIFY(!backend.openPath(file));
+        QVERIFY(backend.message().contains("too large"));
+        if (oldLimit.isNull())
+            qunsetenv("ROSTUDIO_MAX_FILE_BYTES");
+        else
+            qputenv("ROSTUDIO_MAX_FILE_BYTES", oldLimit);
+    }
+
+    void backendOpensAHundredThousandLines() {
+        QTemporaryDir dir;
+        QString text;
+        text.reserve(2'000'000);
+        for (int i = 0; i < 100000; ++i)
+            text += QStringLiteral("let value%1 := %1;\n").arg(i);
+        const QString file = dir.filePath("large.ro");
+        QVERIFY(write(file, text.toUtf8()));
+
+        QElapsedTimer timer;
+        timer.start();
+        Backend backend;
+        QVERIFY(backend.openPath(file));
+        QCOMPARE(backend.text().count('\n'), 100000);
+        QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1337,6 +1444,59 @@ private slots:
         QVERIFY(editor);
         QCOMPARE(backend.text(), QString("let initial := 1;\n"));
         QCOMPARE(editor->property("text").toString(), QString("let initial := 1;\n"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void windowReloadsExternallyChangedFiles() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("external.ro");
+        QVERIFY(write(file, "let before := 1;\n"));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
+        QVERIFY(backend.openPath(file));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
+        engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *editor = item(window->contentItem(), "codeEditor");
+        QVERIFY(editor);
+        QCOMPARE(editor->property("text").toString(), QString("let before := 1;\n"));
+
+        QVERIFY(write(file, "let external := 2;\n"));
+        backend.checkExternalChanges();
+        QTRY_COMPARE(editor->property("text").toString(), QString("let external := 2;\n"));
+        QVERIFY(!backend.modified());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

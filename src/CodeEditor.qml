@@ -30,6 +30,8 @@ Item {
     }
 
     clip: true
+    Accessible.name: qsTr("RoLang code editor")
+    Accessible.role: Accessible.EditableText
 
     signal edited()
     signal hoverMoved(int position, real x, real y)

@@ -112,6 +112,10 @@ void RoHighlighter::setDiagnostics(const QVector<LspDiagnostic> &diagnostics) {
 }
 
 void RoHighlighter::highlightBlock(const QString &text) {
+    // Very large files stay responsive by skipping the lexer entirely. The
+    // language server still supplies diagnostics for the visible document.
+    if (document() && document()->characterCount() > 1'000'000)
+        return;
     const int length = text.size();
     QVector<Span> strings;
     QVector<Span> chars;

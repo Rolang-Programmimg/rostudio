@@ -76,6 +76,7 @@ public:
     Q_INVOKABLE void setCursorPosition(int position);
     Q_INVOKABLE void setScrollPosition(qreal x, qreal y);
     Q_INVOKABLE void clearMessage();
+    Q_INVOKABLE void checkExternalChanges();
     Q_INVOKABLE void reportMessage(const QString &text, bool error = false);
 
 signals:
@@ -107,6 +108,7 @@ private:
     void refreshModified();
     void setMessage(const QString &text, bool error = false);
     void setFilePickerMessage(const QString &text);
+    void rememberDiskState(Document &document);
 
     FilePicker *m_picker = nullptr;
     QVector<Document> m_documents;

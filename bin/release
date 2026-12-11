@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+
+# Build, test, and stage a portable install tree plus a tarball. The Arch
+# package remains the normal install; this is the release artifact and a
+# fallback for machines without the package.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+version="$(sed -n 's/^project(rostudio VERSION \([^ ]*\).*/\1/p' "$root/CMakeLists.txt")"
+if [[ -z $version ]]; then
+    echo "Could not read the version from CMakeLists.txt." >&2
+    exit 1
+fi
+arch="$(uname -m)"
+
+"$root/bin/test"
+
+release="$root/build/release"
+stage="$release/rostudio-$version"
+rm -rf "$stage"
+mkdir -p "$stage/bin" \
+         "$stage/share/applications" \
+         "$stage/share/icons/hicolor/scalable/apps" \
+         "$stage/share/licenses/rostudio"
+
+install -m 0755 "$root/build/rostudio" "$stage/bin/rostudio"
+install -m 0644 "$root/share/rostudio.desktop" "$stage/share/applications/rostudio.desktop"
+install -m 0644 "$root/share/rostudio.svg" "$stage/share/icons/hicolor/scalable/apps/rostudio.svg"
+install -m 0644 "$root/LICENSE" "$stage/share/licenses/rostudio/LICENSE"
+install -m 0644 "$root/README.md" "$stage/README.md"
+install -m 0644 "$root/ROADMAP.md" "$stage/ROADMAP.md"
+
+cat >"$stage/install.sh" <<'EOF'
+#!/bin/sh
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+prefix=${PREFIX:-"$HOME/.local"}
+install -Dm755 "$here/bin/rostudio" "$prefix/bin/rostudio"
+install -Dm644 "$here/share/applications/rostudio.desktop" \
+    "$prefix/share/applications/rostudio.desktop"
+install -Dm644 "$here/share/icons/hicolor/scalable/apps/rostudio.svg" \
+    "$prefix/share/icons/hicolor/scalable/apps/rostudio.svg"
+install -Dm644 "$here/share/licenses/rostudio/LICENSE" \
+    "$prefix/share/licenses/rostudio/LICENSE"
+echo "Installed RoStudio to $prefix"
+EOF
+chmod 0755 "$stage/install.sh"
+
+tarball="$release/rostudio-$version-linux-$arch.tar.gz"
+rm -f "$tarball"
+tar -C "$release" -czf "$tarball" "rostudio-$version"
+
+echo "Release tree: $stage"
+echo "Tarball:      $tarball"
+echo "SHA-256:      $(sha256sum "$tarball" | cut -d' ' -f1)"
+echo "Install:      tar -xzf $(basename "$tarball") && ./rostudio-$version/install.sh"

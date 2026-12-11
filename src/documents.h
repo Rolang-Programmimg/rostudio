@@ -1,12 +1,15 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QDateTime>
 #include <QVector>
 
 struct Document {
     QString filePath;
     QString text;
     QString savedText;
+    qint64 diskSize = -1;
+    QDateTime diskModified;
     int untitledNumber = 0;
     int cursorPosition = 0;
     qreal scrollX = 0;

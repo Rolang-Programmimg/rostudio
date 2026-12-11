@@ -12,13 +12,34 @@ hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
 output panel. **Step 5** was navigation and editing. **Step 6** was the
 debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
 output. **Step 7** was refactoring and tests: project-wide rename and a test
-runner that shows pass/fail and jumps to a failing line. **Step 8** is project
+runner that shows pass/fail and jumps to a failing line. **Step 8** was project
 and version-control tooling: a Git status/diff/stage/commit panel and manifest
-metadata in the project tree. Package management, custom tasks, extract/inline,
-quick fixes, DAP compatibility, watches, project-wide search, and completion
-follow in the [roadmap](ROADMAP.md).
+metadata. **Step 9** is shipping: agent-driveable CLI commands with JSON,
+external-change detection, large-file guard rails, and a release tarball.
+Package management, custom tasks, extract/inline, quick fixes, DAP
+compatibility, watches, project-wide search, and completion follow in the
+[roadmap](ROADMAP.md).
 
 ## What works now
+
+### Automation and robustness
+
+- **Agent commands** run without opening a window:
+  - `rostudio check <file|folder> [--json]`
+  - `rostudio format <file> [--check] [--json]`
+  - `rostudio run <file|folder> [--json]`
+  - `rostudio open <file|folder> [--line N] [--json]`
+  - `rostudio --version`, `rostudio help`
+- JSON results go to stdout; diagnostics exit `1`; usage or toolchain failures
+  exit `2`. An agent can drive the full edit/check/format/run loop.
+- `rostudio open file.ro --line 42` opens the IDE with the cursor on that line.
+- Open files are checked for external edits when the window activates and every
+  four seconds. Unmodified buffers reload automatically; unsaved buffers are
+  kept and the status bar warns instead.
+- Files over 20 MB are refused rather than frozen on; `ROSTUDIO_MAX_FILE_BYTES`
+  overrides the limit for tests and unusual workflows.
+- Syntax highlighting stops above one million characters, keeping very large
+  files responsive.
 
 ### Version control
 
@@ -172,6 +193,24 @@ Install it in the Omarchy launcher:
 cmake --install build --prefix ~/.local
 ```
 
+The Omarchy package is the normal install. A self-contained release tree and
+tarball can also be built and installed without root:
+
+```sh
+bin/release
+tar -xzf build/rostudio-*-linux-*.tar.gz
+./rostudio-*/install.sh
+```
+
+Agent examples:
+
+```sh
+rostudio check examples/hello.ro --json
+rostudio format examples/hello.ro --check
+rostudio run examples/hello.ro --json
+rostudio open examples/hello.ro --line 1
+```
+
 `rolang` must be on `PATH` for language intelligence. The installation from
 the RoLang repository (`make install`) is enough.
 
@@ -236,6 +275,10 @@ the RoLang repository (`make install`) is enough.
 - `src/gitclient.{h,cpp}` queues `git status`, diff, add, restore, and commit
   commands, parses porcelain status, and exposes branch, files, and diffs to the
   Git panel.
+- `src/cli.{h,cpp}` implements the windowless `check`, `format`, and `run`
+  commands, normalizes `rolang check --json`, and keeps machine output on stdout.
+- `bin/release` runs the tests, stages the binary, desktop file, icon, licence,
+  and README, and writes a versioned tarball with an `install.sh`.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
   the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
@@ -250,8 +293,10 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 8 still needs package/dependency management for `rolang.toml` projects, a
-custom task runner, and build-target selection. Step 7 still needs extract
+Step 9 still needs crash recovery and autosave backups, a full accessibility
+pass, and the release workflow around publishing the tarball and package. Step 8
+still needs package/dependency management for `rolang.toml` projects, a custom
+task runner, and build-target selection. Step 7 still needs extract
 function/variable, inline, safe delete, quick fixes from the checker,
 unused-symbol inspections, and an import organizer. Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and

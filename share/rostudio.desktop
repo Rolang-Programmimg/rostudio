@@ -2,8 +2,12 @@
 Type=Application
 Name=RoStudio
 Name[da]=RoStudio
+GenericName=RoLang IDE
+GenericName[da]=RoLang-IDE
 Comment=A focused editor for RoLang
 Comment[da]=En fokuseret editor til RoLang
+Keywords=rolang;ide;editor;development;
+Keywords[da]=rolang;ide;editor;udvikling;
 Exec=rostudio %f
 Icon=rostudio
 Terminal=false

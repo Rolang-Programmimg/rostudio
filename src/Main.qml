@@ -1351,6 +1351,22 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        interval: 4000
+        repeat: true
+        running: win.active
+        onTriggered: backend.checkExternalChanges()
+    }
+
+    Connections {
+        target: win
+
+        function onActiveChanged() {
+            if (win.active)
+                backend.checkExternalChanges();
+        }
+    }
+
     Connections {
         target: backend
 
