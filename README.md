@@ -188,6 +188,10 @@ app = "src/main.ro"
   every configuration also appears there directly.
 - The **Output** panel shows the exact command, stdout, stderr, and the exit
   status. **Shift+F5** stops a running process.
+- While a program runs, type into the **Program input** field at the bottom
+  of the Output panel to feed its stdin line by line. File paths in the
+  output (command lines, compiler diagnostics) are clickable and jump to
+  the source line.
 - **Ctrl+Shift+K** runs `rolang check --json`. Results are merged into the same
   Problems list and inline markers as the language server, with file, line, and
   column preserved.
@@ -435,6 +439,4 @@ Step 6
 still needs a DAP adapter and
 pause-while-running polish (pause lands at the next statement). Step 5 still needs
 folding, multi-cursor editing, breadcrumbs, a structure view, and a
-settings/keymap layer. Step 4 still needs run configurations, interactive input,
-`rolang compile`, format-on-save, and clickable output paths. Step 3 is
-complete.
+settings/keymap layer. Step 4 is complete. Step 3 is complete.

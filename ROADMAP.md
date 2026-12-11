@@ -78,7 +78,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   runnable from the palette or Ctrl+Shift+R.
 - `rolang compile` to a native binary (toolbar/palette/Ctrl+Shift+C) and an
   optional persisted format-on-save.
-- Still to add: interactive program input and clickable output paths.
+- Interactive program input (line-by-line stdin from the Output panel) and
+  clickable file paths in tool output.
 
 ## Step 5 — navigation and editing (core done)
 
