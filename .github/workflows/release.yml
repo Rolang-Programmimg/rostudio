@@ -124,7 +124,7 @@ jobs:
 
       - name: Deploy Qt runtime files
         run: |
-          & "${{ steps.qt.outputs.qtPath }}\bin\windeployqt.exe" build\Release\rostudio.exe --release
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" build\Release\rostudio.exe --release
 
       - name: Package the Windows download
         run: |

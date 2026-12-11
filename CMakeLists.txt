@@ -67,7 +67,7 @@ set_tests_properties(rostudio_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offsc
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
-install(TARGETS rostudio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS rostudio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
 install(FILES share/rostudio.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/rostudio.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/rostudio)
