@@ -217,7 +217,12 @@ int main(int argc, char **argv) {
             const QJsonObject edit{
                 {QStringLiteral("range"), range},
                 {QStringLiteral("newText"), newName}};
-            const QJsonObject changes{{uri, QJsonArray{edit}}};
+            QJsonObject changes{{uri, QJsonArray{edit}}};
+            if (newName == QLatin1String("multi_good")) {
+                QString sibling = uri;
+                sibling.replace(QStringLiteral("lsp.ro"), QStringLiteral("lsp2.ro"));
+                changes.insert(sibling, QJsonArray{edit});
+            }
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},
                              {QStringLiteral("result"),

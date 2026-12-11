@@ -1657,6 +1657,18 @@ private slots:
         QCOMPARE(renameApplied.first().at(0).toInt(), 1);
         QCOMPARE(backend.text(), QString("good bad := 1;\n"));
 
+        // A multi-file WorkspaceEdit updates open buffers and closed
+        // files on disk alike.
+        const QString sibling = dir.filePath("lsp2.ro");
+        QVERIFY(write(sibling, "let bad := 2;\n"));
+        QVERIFY(lsp.requestRename(file, 4, QStringLiteral("multi_good")));
+        QTRY_COMPARE(renameApplied.count(), 2);
+        QCOMPARE(renameApplied.last().at(0).toInt(), 2);
+        QVERIFY(backend.text().startsWith(QStringLiteral("multi_good")));
+        QFile siblingFile(sibling);
+        QVERIFY(siblingFile.open(QIODevice::ReadOnly));
+        QCOMPARE(siblingFile.readAll(), QByteArray("multi_good bad := 2;\n"));
+
         lsp.requestCodeActions(file, 4);
         QTRY_COMPARE(lsp.codeActions().size(), 1);
         QCOMPARE(lsp.codeActions().first().toMap().value("title").toString(),

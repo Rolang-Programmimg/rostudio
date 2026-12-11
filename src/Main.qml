@@ -348,11 +348,12 @@ ApplicationWindow {
     }
 
     function applyRename() {
-        // Locals rename through the language server (scope-aware); top-level
-        // names use the project-wide lexical rename.
+        // The language server renames semantically (scope-aware locals and
+        // top-level names across files). The project-wide lexical rename
+        // is the fallback when the server is unavailable or cannot
+        // resolve the name (see onRenameFailed).
         const newName = renameField.text.trim();
-        if (refactor.declarationKind(backend.filePath, editor.cursorPosition) === "local"
-            && lsp.requestRename(backend.filePath, editor.cursorPosition, newName)) {
+        if (lsp.requestRename(backend.filePath, editor.cursorPosition, newName)) {
             win.awaitingLspRename = true;
             return;
         }

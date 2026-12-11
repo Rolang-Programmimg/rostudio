@@ -66,8 +66,9 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   and remove-unknown-import).
 - Scope-aware rename in the server (`prepareRename`/`rename`: locals,
   parameters, and loop variables resolved by enclosing block, shadowing
-  respected). The IDE routes locals through it and top-level names through
-  the project-wide lexical rename.
+  respected; top-level declarations rename across files over `pub` module
+  declarations, 1.0.2). The IDE tries the server first and falls back to
+  the project-wide lexical rename when it cannot resolve a name.
 
 ## Step 4 — run, check, format, build (core done)
 
@@ -133,7 +134,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   parameters; outer-variable mutation refused), quick fixes in the Problems
   panel (delete unused variable, declare undefined variable, remove unknown
   import), and unused parameter/import inspections.
-- Semantic rename (above) covers locals; top-level rename stays lexical.
+- Semantic rename (above) covers locals and top-level names across files;
+  the lexical rename remains as the fallback.
 
 ## Step 8 — project and VCS tooling (core done)
 

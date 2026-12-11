@@ -108,15 +108,15 @@ app = "src/main.ro"
 
 ### Refactoring and tests
 
-- **Shift+F6** renames the symbol under the cursor. Locals, parameters, and
-  loop variables rename through the language server's scope-aware rename
-  (shadowed names in inner blocks are untouched); top-level functions and
-  types rename across every `.ro` file in the project. Comments and string
-  literals are left alone either way.
+- **Shift+F6** renames the symbol under the cursor through the language
+  server's semantic rename (rolang 1.0.2+): locals, parameters, and loop
+  variables are scope-aware (shadowed names in inner blocks are
+  untouched), and top-level functions, types, and globals resolve across
+  files over `pub` module declarations. Comments, string literals, and
+  member accesses are left alone. If the server is unavailable or cannot
+  resolve the name, the IDE falls back to its project-wide lexical rename.
 - The rename dialog checks the new name before applying it, reports how many
   occurrences changed, and refuses keywords or names that are not identifiers.
-  Rename is lexical for now: it does not resolve shadowed names or unrelated
-  members that happen to share a spelling.
 - **Ctrl+Alt+T** runs every RoLang test in the project and **Ctrl+Shift+T**
   shows the Tests panel.
 - Tests are `tests/**/*.ro`, `*_test.ro`, or `test_*.ro`. Each runs through
