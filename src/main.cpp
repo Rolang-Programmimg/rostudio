@@ -69,7 +69,8 @@ int main(int argc, char *argv[]) {
 #else
     NativeFilePicker picker;
 #endif
-    Workspace workspace(&picker);
+    QSettings settings;
+    Workspace workspace(&picker, nullptr, &settings);
     Backend backend(&picker);
     Highlighter highlighter(&theme);
     LspClient lsp(&backend, &workspace);
@@ -115,7 +116,6 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
-    QSettings settings;
     RunConfigs runConfigs(&settings);
     engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
 

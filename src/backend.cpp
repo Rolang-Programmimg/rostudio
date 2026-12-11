@@ -489,6 +489,79 @@ bool Backend::replaceTextAtPath(const QString &path, const QString &text, int cu
     return true;
 }
 
+bool Backend::renameDocumentPath(const QString &oldPath, const QString &newPath) {
+    const int index = indexOfPath(oldPath);
+    if (index < 0 || newPath.isEmpty())
+        return false;
+    const QFileInfo newInfo(newPath);
+    const QString canonical = newInfo.canonicalFilePath();
+    const QString absolute = canonical.isEmpty() ? newInfo.absoluteFilePath() : canonical;
+    if (indexOfPath(absolute) >= 0)
+        return false;
+    Document &document = m_documents[index];
+    const QString oldCanonical = document.filePath;
+    document.filePath = absolute;
+    rememberDiskState(document);
+    m_tabs->refresh(index);
+    if (!oldCanonical.isEmpty())
+        emit documentClosed(oldCanonical);
+    emit documentOpened(absolute, document.text);
+    emit documentChanged();
+    return true;
+}
+
+bool Backend::renameDocumentPrefix(const QString &oldDir, const QString &newDir) {
+    const QString oldAbsolute = QFileInfo(oldDir).absoluteFilePath();
+    const QFileInfo newInfo(newDir);
+    const QString newCanonical = newInfo.canonicalFilePath();
+    const QString newAbsolute = newCanonical.isEmpty() ? newInfo.absoluteFilePath() : newCanonical;
+    if (oldAbsolute.isEmpty() || oldAbsolute == newAbsolute)
+        return false;
+    const QString oldPrefix = oldAbsolute + QLatin1Char('/');
+    bool changed = false;
+    for (int i = 0; i < m_documents.size(); ++i) {
+        Document &document = m_documents[i];
+        if (document.filePath.isEmpty())
+            continue;
+        QString suffix;
+        if (document.filePath.startsWith(oldPrefix))
+            suffix = document.filePath.mid(oldPrefix.size());
+        else
+            continue;
+        const QString oldPath = document.filePath;
+        const QString renamed = newAbsolute + QLatin1Char('/') + suffix;
+        if (indexOfPath(renamed) >= 0)
+            continue;
+        document.filePath = renamed;
+        rememberDiskState(document);
+        m_tabs->refresh(i);
+        emit documentClosed(oldPath);
+        emit documentOpened(renamed, document.text);
+        changed = true;
+    }
+    if (changed)
+        emit documentChanged();
+    return changed;
+}
+
+bool Backend::moveTab(int from, int to) {
+    const int count = m_documents.size();
+    if (from < 0 || from >= count || to < 0 || to >= count || from == to)
+        return false;
+    m_tabs->beginMove(from, to);
+    m_documents.move(from, to);
+    if (m_current == from)
+        m_current = to;
+    else if (from < m_current && m_current <= to)
+        --m_current;
+    else if (to <= m_current && m_current < from)
+        ++m_current;
+    m_tabs->endMove();
+    m_tabs->setCurrent(m_current);
+    emit currentIndexChanged();
+    return true;
+}
+
 void Backend::setCursorPosition(int position) {
     Document *document = current();
     if (!document)

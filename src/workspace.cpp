@@ -13,7 +13,10 @@
 
 #include "filepicker.h"
 
-Workspace::Workspace(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
+Workspace::Workspace(FilePicker *picker, QObject *parent, QSettings *settings)
+    : QObject(parent), m_picker(picker), m_settings(settings) {
+    if (m_settings)
+        m_recent = m_settings->value(QStringLiteral("session/recentProjects")).toStringList();
     m_model = new QFileSystemModel(this);
     m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks);
     m_model->setReadOnly(true);
@@ -91,7 +94,15 @@ QString Workspace::pathForIndex(const QModelIndex &index) const {
 }
 
 QModelIndex Workspace::indexForPath(const QString &path) const {
-    return m_rootPath.isEmpty() ? QModelIndex() : m_model->index(path);
+    if (m_rootPath.isEmpty() || path.isEmpty())
+        return {};
+    // QFileSystemModel::index() happily returns indexes for paths outside
+    // the root; the tree must never see those (expandToIndex corrupts its
+    // adapter state on indexes it does not contain).
+    const QString clean = QDir::cleanPath(path);
+    if (clean != m_rootPath && !clean.startsWith(m_rootPath + QLatin1Char('/')))
+        return {};
+    return m_model->index(clean);
 }
 
 void Workspace::prefetch(const QModelIndex &index) {
@@ -181,6 +192,114 @@ QVariantList Workspace::manifestTargets() const {
     return targets;
 }
 
+
+QVariantList Workspace::recentProjects() const {
+    QVariantList result;
+    for (const QString &path : m_recent) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("path"), path);
+        entry.insert(QStringLiteral("name"), QFileInfo(path).fileName());
+        result.append(entry);
+    }
+    return result;
+}
+
+bool Workspace::pathExists(const QString &path) const {
+    return QFileInfo(path).exists();
+}
+
+bool Workspace::createFileAt(const QString &path) {
+    const QFileInfo info(path);
+    if (info.fileName().isEmpty() || info.fileName() == QLatin1String(".")
+        || info.fileName() == QLatin1String("..")) {
+        setMessage(tr("Enter a file name."));
+        return false;
+    }
+    if (info.exists()) {
+        setMessage(tr("Could not create %1: it already exists.").arg(info.fileName()));
+        return false;
+    }
+    if (!QFileInfo(info.absolutePath()).isDir()) {
+        setMessage(tr("Could not create %1: the folder does not exist.").arg(info.fileName()));
+        return false;
+    }
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QIODevice::WriteOnly)) {
+        const QString error = file.errorString();
+        setMessage(error.isEmpty() ? tr("Could not create %1.").arg(info.fileName()) : error);
+        return false;
+    }
+    setMessage(tr("Created %1.").arg(info.fileName()));
+    return true;
+}
+
+bool Workspace::createFolderAt(const QString &path) {
+    const QFileInfo info(path);
+    if (info.fileName().isEmpty() || info.fileName() == QLatin1String(".")
+        || info.fileName() == QLatin1String("..")) {
+        setMessage(tr("Enter a folder name."));
+        return false;
+    }
+    if (info.exists()) {
+        setMessage(tr("Could not create %1: it already exists.").arg(info.fileName()));
+        return false;
+    }
+    if (!QDir().mkpath(info.absoluteFilePath())) {
+        setMessage(tr("Could not create folder %1.").arg(info.fileName()));
+        return false;
+    }
+    setMessage(tr("Created %1.").arg(info.fileName()));
+    return true;
+}
+
+bool Workspace::renamePathAt(const QString &oldPath, const QString &newPath) {
+    const QFileInfo oldInfo(oldPath);
+    const QFileInfo newInfo(newPath);
+    if (newInfo.fileName().isEmpty() || newInfo.fileName() == QLatin1String(".")
+        || newInfo.fileName() == QLatin1String("..")) {
+        setMessage(tr("Enter a name."));
+        return false;
+    }
+    if (!oldInfo.exists()) {
+        setMessage(tr("Could not rename %1: it no longer exists.").arg(oldInfo.fileName()));
+        return false;
+    }
+    if (newInfo.exists()) {
+        setMessage(tr("Could not rename to %1: it already exists.").arg(newInfo.fileName()));
+        return false;
+    }
+    if (!QFileInfo(newInfo.absolutePath()).isDir()) {
+        setMessage(tr("Could not rename to %1: the folder does not exist.").arg(newInfo.fileName()));
+        return false;
+    }
+    if (!QFile::rename(oldInfo.absoluteFilePath(), newInfo.absoluteFilePath())) {
+        setMessage(tr("Could not rename %1 to %2.").arg(oldInfo.fileName(), newInfo.fileName()));
+        return false;
+    }
+    setMessage(tr("Renamed %1 to %2.").arg(oldInfo.fileName(), newInfo.fileName()));
+    return true;
+}
+
+bool Workspace::deletePathAt(const QString &path) {
+    const QFileInfo info(path);
+    const QString absolute = info.absoluteFilePath();
+    if (absolute == m_rootPath) {
+        setMessage(tr("Cannot delete the project folder itself."));
+        return false;
+    }
+    if (!info.exists()) {
+        setMessage(tr("Could not delete %1: it no longer exists.").arg(info.fileName()));
+        return false;
+    }
+    const bool ok = info.isDir() ? QDir(absolute).removeRecursively() : QFile::remove(absolute);
+    if (!ok) {
+        setMessage(tr("Could not delete %1.").arg(info.fileName()));
+        return false;
+    }
+    setMessage(tr("Deleted %1.").arg(info.fileName()));
+    return true;
+}
+
 void Workspace::refresh() {
     if (m_rootPath.isEmpty())
         return;
@@ -267,6 +386,15 @@ void Workspace::applyProject(const QString &root) {
     m_model->setRootPath(path);
     m_model->fetchMore(m_model->index(path));
     setMessage(QString());
+    m_recent.removeAll(path);
+    m_recent.prepend(path);
+    while (m_recent.size() > 8)
+        m_recent.removeLast();
+    if (m_settings) {
+        m_settings->setValue(QStringLiteral("session/recentProjects"), m_recent);
+        m_settings->sync();
+    }
+    emit recentChanged();
     emit projectChanged();
 }
 

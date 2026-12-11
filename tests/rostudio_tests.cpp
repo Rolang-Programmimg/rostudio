@@ -459,6 +459,109 @@ private slots:
         QCOMPARE(workspace.name(), QString("demo"));
     }
 
+    void workspaceCreatesRenamesDeletesAndKeepsRecents() {
+        QTemporaryDir dir;
+        QTemporaryDir other;
+        QVERIFY(QDir(dir.path()).mkpath("src/pkg"));
+        QVERIFY(write(dir.filePath("src/main.ro"), "let main := 1;\n"));
+        QVERIFY(write(dir.filePath("src/pkg/code.ro"), "let code := 1;\n"));
+
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        Workspace workspace(nullptr, nullptr, &settings);
+        QVERIFY(workspace.openFolder(dir.path()));
+        QCOMPARE(workspace.recentProjects().size(), 1);
+        QCOMPARE(workspace.recentProjects().first().toMap().value("name").toString(),
+                 QFileInfo(dir.path()).fileName());
+
+        QVERIFY(workspace.openFolder(other.path()));
+        // Indexes outside the root are never handed to the tree.
+        QVERIFY(workspace.indexForPath(workspace.rootPath()).isValid());
+        QVERIFY(!workspace.indexForPath(dir.filePath("src/main.ro")).isValid());
+        QCOMPARE(workspace.recentProjects().size(), 2);
+        QCOMPARE(workspace.recentProjects().first().toMap().value("path").toString(),
+                 QFileInfo(other.path()).canonicalFilePath());
+        settings.sync();
+
+        // A fresh Workspace over the same settings sees the same recents.
+        Workspace reopened(nullptr, nullptr, &settings);
+        QCOMPARE(reopened.recentProjects().size(), 2);
+        QCOMPARE(reopened.recentProjects().at(1).toMap().value("path").toString(),
+                 QFileInfo(dir.path()).canonicalFilePath());
+
+        const QString created = dir.filePath("src/new.ro");
+        QVERIFY(workspace.createFileAt(created));
+        QVERIFY(QFileInfo::exists(created));
+        QVERIFY(!workspace.createFileAt(created));
+        QVERIFY(workspace.message().contains("already exists"));
+        QVERIFY(!workspace.createFileAt(dir.filePath("missing/nope.ro")));
+        QVERIFY(!workspace.createFileAt(dir.filePath("src/")));
+
+        QVERIFY(workspace.createFolderAt(dir.filePath("src/extra")));
+        QVERIFY(QFileInfo(dir.filePath("src/extra")).isDir());
+        QVERIFY(!workspace.createFolderAt(dir.filePath("src/extra")));
+
+        const QString renamed = dir.filePath("src/renamed.ro");
+        QVERIFY(workspace.renamePathAt(created, renamed));
+        QVERIFY(!QFileInfo::exists(created));
+        QVERIFY(QFileInfo::exists(renamed));
+        QVERIFY(!workspace.renamePathAt(renamed, dir.filePath("src/main.ro")));
+        QVERIFY(!workspace.renamePathAt(dir.filePath("src/gone.ro"), renamed));
+
+        QVERIFY(workspace.deletePathAt(dir.filePath("src/pkg")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("src/pkg")));
+        QVERIFY(!workspace.deletePathAt(dir.filePath("src/pkg")));
+        QVERIFY(!workspace.deletePathAt(workspace.rootPath()));
+        QVERIFY(QFileInfo::exists(dir.filePath("src/main.ro")));
+    }
+
+    void backendRenamesOpenPathsAndMovesTabs() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        const QString a = dir.filePath("a.ro");
+        const QString b = dir.filePath("b.ro");
+        const QString c = dir.filePath("sub/c.ro");
+        QVERIFY(write(a, "let a := 1;\n"));
+        QVERIFY(write(b, "let b := 2;\n"));
+        QVERIFY(write(c, "let c := 3;\n"));
+
+        Backend backend;
+        QVERIFY(backend.openPath(a));
+        QVERIFY(backend.openPath(b));
+        QVERIFY(backend.openPath(c));
+        QCOMPARE(backend.openPaths(), QStringList({a, b, c}));
+
+        // Renaming an open file keeps its edits and dirty state.
+        backend.activate(0);
+        backend.setText("let a := 10;\n");
+        const QString a2 = dir.filePath("a2.ro");
+        QVERIFY(QFile::rename(a, a2));
+        QVERIFY(backend.renameDocumentPath(a, a2));
+        QCOMPARE(backend.filePath(), a2);
+        QCOMPARE(backend.text(), QString("let a := 10;\n"));
+        QVERIFY(backend.modified());
+        QVERIFY(!backend.renameDocumentPath(a2, b));
+        QVERIFY(!backend.renameDocumentPath(dir.filePath("missing.ro"), a2));
+
+        // Renaming a folder rewrites every open path under it.
+        QVERIFY(QDir(dir.path()).rename("sub", "moved"));
+        const QString c2 = dir.filePath("moved/c.ro");
+        QVERIFY(backend.renameDocumentPrefix(dir.filePath("sub"), dir.filePath("moved")));
+        QCOMPARE(backend.openPaths(), QStringList({a2, b, c2}));
+        QVERIFY(!backend.renameDocumentPrefix(dir.filePath("moved"), dir.filePath("moved")));
+
+        // Moving a tab carries the current selection with it.
+        backend.activate(0);
+        QVERIFY(backend.moveTab(0, 2));
+        QCOMPARE(backend.openPaths(), QStringList({b, c2, a2}));
+        QCOMPARE(backend.currentIndex(), 2);
+        QVERIFY(backend.moveTab(2, 0));
+        QCOMPARE(backend.openPaths(), QStringList({a2, b, c2}));
+        QCOMPARE(backend.currentIndex(), 0);
+        QVERIFY(!backend.moveTab(0, 0));
+        QVERIFY(!backend.moveTab(-1, 1));
+        QVERIFY(!backend.moveTab(1, 3));
+    }
+
     void backendKeepsOneStatePerTab() {
         QTemporaryDir dir;
         const QString a = dir.filePath("a.ro");
@@ -2453,6 +2556,54 @@ private slots:
         QVERIFY(projectPanel);
         QTRY_VERIFY(projectPanel->property("visible").toBool());
         QVERIFY(item(window->contentItem(), "projectTree"));
+        // The project panel creates, renames, and deletes files in the tree,
+        // and open tabs follow renames and close before deletes.
+        QVERIFY(!item(window->contentItem(), "recentProjectName"));
+        auto *newFile = item(window->contentItem(), "newFileButton");
+        QVERIFY(newFile);
+        QMetaObject::invokeMethod(newFile, "clicked");
+        auto *actionBar = item(window->contentItem(), "projectActionBar");
+        QVERIFY(actionBar);
+        QTRY_VERIFY(actionBar->property("visible").toBool());
+        auto *nameField = item(window->contentItem(), "projectNameField");
+        QVERIFY(nameField);
+        nameField->setProperty("text", QString("created.ro"));
+        auto *nameApply = window->findChild<QObject *>("projectNameApply");
+        QVERIFY(nameApply);
+        QMetaObject::invokeMethod(nameApply, "clicked");
+        QTRY_VERIFY(QFileInfo::exists(project + "/created.ro"));
+        QTRY_COMPARE(backend.fileName(), QString("created.ro"));
+
+        projectPanel->setProperty("targetPath", project + "/created.ro");
+        projectPanel->setProperty("targetIsDir", false);
+        auto *renameButton = item(window->contentItem(), "renameButton");
+        QVERIFY(renameButton);
+        QMetaObject::invokeMethod(renameButton, "clicked");
+        QTRY_COMPARE(nameField->property("text").toString(), QString("created.ro"));
+        nameField->setProperty("text", QString("made.ro"));
+        QMetaObject::invokeMethod(nameApply, "clicked");
+        QTRY_VERIFY(QFileInfo::exists(project + "/made.ro"));
+        QTRY_COMPARE(backend.fileName(), QString("made.ro"));
+
+        auto *deleteButton = item(window->contentItem(), "deleteButton");
+        QVERIFY(deleteButton);
+        QMetaObject::invokeMethod(deleteButton, "clicked");
+        QTRY_VERIFY(actionBar->property("visible").toBool());
+        auto *deleteApply = window->findChild<QObject *>("projectDeleteApply");
+        QVERIFY(deleteApply);
+        QMetaObject::invokeMethod(deleteApply, "clicked");
+        QTRY_VERIFY(!QFileInfo::exists(project + "/made.ro"));
+        QCOMPARE(backend.indexOfPath(project + "/made.ro"), -1);
+        backend.activate(0);
+        // Opening a second folder puts the first on the welcome recents list.
+        const QString secondProject = dir.filePath("demo2");
+        QVERIFY(QDir(dir.path()).mkpath("demo2"));
+        workspace.openFolder(secondProject);
+        QTRY_VERIFY(item(window->contentItem(), "recentProjectName"));
+        QCoreApplication::processEvents();
+        workspace.openFolder(project);
+        editor->forceActiveFocus();
+        QTRY_VERIFY(editor->hasActiveFocus());
 
         // Dirty work is never discarded without a question. Escape means
         // cancel, and the window stays open.
@@ -2559,6 +2710,12 @@ private slots:
         QTRY_VERIFY(!bottom->property("expanded").toBool());
         QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+F")));
         QTRY_COMPARE(bottom->property("currentTab").toInt(), 6);
+
+        // Ctrl+Alt+Left moves the current tab one place left.
+        const int otherIndex = backend.indexOfPath(project + "/src/other.ro");
+        QVERIFY(otherIndex > 0);
+        QVERIFY(pressShortcut(QStringLiteral("Ctrl+Alt+Left")));
+        QTRY_COMPARE(backend.indexOfPath(project + "/src/other.ro"), otherIndex - 1);
 
         auto *minimap = item(window->contentItem(), "minimap");
         QVERIFY(minimap);

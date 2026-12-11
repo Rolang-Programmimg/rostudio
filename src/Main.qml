@@ -47,6 +47,7 @@ ApplicationWindow {
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
                                         || renameDialog.opened || recoveryDialog.opened
+                                        || projectPanelItem.actionMode.length > 0
     readonly property var commandItems: [
         { title: qsTr("New file"), subtitle: "Ctrl+N", action: "new" },
         { title: qsTr("Open file"), subtitle: "Ctrl+O", action: "open" },
@@ -56,6 +57,8 @@ ApplicationWindow {
         { title: qsTr("Close tab"), subtitle: "Ctrl+W", action: "closeTab" },
         { title: qsTr("Next tab"), subtitle: "Ctrl+Tab", action: "nextTab" },
         { title: qsTr("Previous tab"), subtitle: "Ctrl+Shift+Tab", action: "previousTab" },
+        { title: qsTr("Move tab left"), subtitle: "Ctrl+Alt+Left", action: "moveTabLeft" },
+        { title: qsTr("Move tab right"), subtitle: "Ctrl+Alt+Right", action: "moveTabRight" },
         { title: qsTr("Run"), subtitle: "F5", action: "run" },
         { title: qsTr("Debug"), subtitle: "Shift+F9", action: "debug" },
         { title: qsTr("Continue"), subtitle: "F5", action: "continue" },
@@ -243,6 +246,14 @@ ApplicationWindow {
         if (count <= 0)
             return;
         backend.activate((backend.currentIndex + direction + count) % count);
+    }
+
+    function moveCurrentTab(direction) {
+        const current = backend.currentIndex;
+        const target = current + direction;
+        if (current < 0 || target < 0 || target >= backend.tabCount())
+            return;
+        backend.moveTab(current, target);
     }
 
     function showProblems() {
@@ -624,6 +635,10 @@ ApplicationWindow {
             win.nextTab(1);
         } else if (action === "previousTab") {
             win.nextTab(-1);
+        } else if (action === "moveTabLeft") {
+            win.moveCurrentTab(-1);
+        } else if (action === "moveTabRight") {
+            win.moveCurrentTab(1);
         } else if (action === "run") {
             if (debug.active)
                 debug.continueExecution();
@@ -778,6 +793,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.dialogOpen; onActivated: win.request("quit") }
     Shortcut { sequence: "Ctrl+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
+    Shortcut { sequence: "Ctrl+Alt+Left"; enabled: !win.dialogOpen; onActivated: win.moveCurrentTab(-1) }
+    Shortcut { sequence: "Ctrl+Alt+Right"; enabled: !win.dialogOpen; onActivated: win.moveCurrentTab(1) }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: !win.dialogOpen; onActivated: win.openCommandPalette() }
     Shortcut { sequence: "Ctrl+P"; enabled: !win.dialogOpen; onActivated: win.openQuickOpen() }
@@ -1010,6 +1027,7 @@ ApplicationWindow {
                 spacing: 0
 
                 ProjectPanel {
+                    id: projectPanelItem
                     objectName: "projectPanel"
                     Layout.preferredWidth: visible ? 260 : 0
                     Layout.fillHeight: true
@@ -1303,6 +1321,73 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 11
                                     color: theme.colors.muted || theme.foreground
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    visible: recentRepeater.count > 0
+                                    spacing: 2
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        color: theme.colors.selection
+                                    }
+
+                                    Label {
+                                        Layout.topMargin: 4
+                                        text: qsTr("Recent projects")
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: theme.colors.muted || theme.foreground
+                                    }
+
+                                    Repeater {
+                                        id: recentRepeater
+                                        model: workspace.recentProjects.filter(function(entry) {
+                                            return entry.path !== workspace.rootPath;
+                                        })
+
+                                        delegate: Rectangle {
+                                            id: recentRow
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 30
+                                            radius: Math.min(4, theme.radius)
+                                            color: recentMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                                            MouseArea {
+                                                id: recentMouse
+                                                objectName: "recentProjectMouse"
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: workspace.openFolder(recentRow.modelData.path)
+                                            }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 10
+                                                spacing: 10
+
+                                                Label {
+                                                    objectName: "recentProjectName"
+                                                    text: recentRow.modelData.name
+                                                    font.pixelSize: 12
+                                                    color: theme.foreground
+                                                }
+
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: recentRow.modelData.path
+                                                    elide: Text.ElideMiddle
+                                                    font.pixelSize: 11
+                                                    color: theme.colors.muted || theme.foreground
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Item { Layout.fillHeight: true }
@@ -2313,6 +2398,7 @@ ApplicationWindow {
                     { keys: "Ctrl+W", action: qsTr("Close tab") },
                     { keys: "Ctrl+Tab", action: qsTr("Next tab") },
                     { keys: "Ctrl+Shift+Tab", action: qsTr("Previous tab") },
+                    { keys: "Ctrl+Alt+Left/Right", action: qsTr("Move tab left/right") },
                     { keys: "Ctrl+Q", action: qsTr("Quit") },
                     { keys: "Tab", action: qsTr("Indent four spaces") },
                     { keys: "Shift+Tab", action: qsTr("Outdent") },

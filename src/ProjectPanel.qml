@@ -9,6 +9,15 @@ Rectangle {
     implicitWidth: 260
     signal locationRequested(string path, int line, int column)
 
+    property string targetPath: ""
+    property bool targetIsDir: false
+    property string actionMode: ""
+    property string actionDir: ""
+    property string namePath: ""
+    property string actionHint: ""
+    property string nameError: ""
+    property var pendingDeletePaths: []
+
     function kindGlyph(kind) {
         if (kind === 12)
             return "f";
@@ -31,7 +40,7 @@ Rectangle {
     }
 
     function reveal(path) {
-        if (path.length === 0)
+        if (path.length === 0 || !workspace.pathExists(path))
             return;
         const slash = path.lastIndexOf("/");
         if (slash > 0)
@@ -40,6 +49,133 @@ Rectangle {
         if (workspace.pathForIndex(index).length === 0)
             return;
         tree.expandToIndex(index);
+    }
+
+    function baseName(path) {
+        const slash = path.lastIndexOf("/");
+        return slash >= 0 ? path.substring(slash + 1) : path;
+    }
+
+    function parentDir(path) {
+        const slash = path.lastIndexOf("/");
+        return slash > 0 ? path.substring(0, slash) : path;
+    }
+
+    function contextDir() {
+        if (panel.targetPath.length === 0)
+            return workspace.rootPath;
+        return panel.targetIsDir ? panel.targetPath : panel.parentDir(panel.targetPath);
+    }
+
+    function startAction(mode) {
+        panel.actionMode = mode;
+        panel.nameError = "";
+        if (mode === "rename") {
+            panel.namePath = panel.targetPath;
+            panel.actionDir = panel.parentDir(panel.targetPath);
+            panel.actionHint = qsTr("Rename %1").arg(panel.baseName(panel.targetPath));
+            nameField.text = panel.baseName(panel.targetPath);
+        } else {
+            panel.namePath = "";
+            panel.actionDir = panel.contextDir();
+            panel.actionHint = mode === "file" ? qsTr("New file in %1").arg(panel.actionDir)
+                                              : qsTr("New folder in %1").arg(panel.actionDir);
+            nameField.text = "";
+        }
+    }
+
+    function finishAction() {
+        panel.actionMode = "";
+        panel.nameError = "";
+    }
+
+    function cancelAction() {
+        panel.finishAction();
+    }
+
+    function applyName() {
+        const name = nameField.text.trim();
+        if (name.length === 0) {
+            panel.nameError = qsTr("Enter a name.");
+            return;
+        }
+        if (name.indexOf("/") >= 0 || name === "." || name === "..") {
+            panel.nameError = qsTr("Enter a name, not a path.");
+            return;
+        }
+        if (panel.actionMode === "rename") {
+            const target = panel.actionDir + "/" + name;
+            if (target === panel.namePath) {
+                panel.finishAction();
+                return;
+            }
+            if (!workspace.renamePathAt(panel.namePath, target)) {
+                panel.nameError = workspace.message;
+                return;
+            }
+            if (panel.targetIsDir)
+                backend.renameDocumentPrefix(panel.namePath, target);
+            else
+                backend.renameDocumentPath(panel.namePath, target);
+            panel.targetPath = target;
+            panel.finishAction();
+            Qt.callLater(function() { panel.reveal(target); });
+            return;
+        }
+        const created = panel.actionDir + "/" + name;
+        const ok = panel.actionMode === "file" ? workspace.createFileAt(created)
+                                               : workspace.createFolderAt(created);
+        if (!ok) {
+            panel.nameError = workspace.message;
+            return;
+        }
+        panel.targetPath = created;
+        panel.targetIsDir = panel.actionMode !== "file";
+        const wasFile = panel.actionMode === "file";
+        panel.finishAction();
+        if (wasFile)
+            backend.openPath(created);
+        Qt.callLater(function() { panel.reveal(created); });
+    }
+
+    function startDelete() {
+        if (panel.targetPath.length === 0)
+            return;
+        const prefix = panel.targetPath + "/";
+        const affected = [];
+        const paths = backend.openPaths();
+        for (let i = 0; i < paths.length; ++i) {
+            const path = paths[i];
+            if (path !== panel.targetPath && path.indexOf(prefix) !== 0)
+                continue;
+            const index = backend.indexOfPath(path);
+            if (index >= 0 && backend.isModifiedAt(index)) {
+                backend.reportMessage(qsTr("Close or save the modified file %1 before deleting it.")
+                                      .arg(panel.baseName(path)), true);
+                return;
+            }
+            affected.push(path);
+        }
+        panel.pendingDeletePaths = affected;
+        panel.actionHint = panel.targetIsDir
+            ? qsTr("Delete the folder %1 and everything in it? This cannot be undone.")
+                  .arg(panel.baseName(panel.targetPath))
+            : qsTr("Delete %1? This cannot be undone.").arg(panel.baseName(panel.targetPath));
+        panel.nameError = "";
+        panel.actionMode = "delete";
+    }
+
+    function applyDelete() {
+        const indexes = panel.pendingDeletePaths
+            .map(function(path) { return backend.indexOfPath(path); })
+            .filter(function(index) { return index >= 0; })
+            .sort(function(a, b) { return b - a; });
+        for (let i = 0; i < indexes.length; ++i)
+            backend.closeAt(indexes[i]);
+        panel.pendingDeletePaths = [];
+        if (workspace.deletePathAt(panel.targetPath))
+        panel.targetPath = "";
+        panel.finishAction();
     }
 
     Component.onCompleted: reveal(workspace.entryPath)
@@ -70,7 +206,7 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: 88
             color: Qt.lighter(theme.background, 1.04)
 
             ColumnLayout {
@@ -133,6 +269,64 @@ Rectangle {
                         onClicked: workspace.activateIndex(workspace.indexForPath(workspace.manifestPath))
                     }
                 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: workspace.hasFolder
+                    spacing: 2
+
+                    ToolButton {
+                        objectName: "newFileButton"
+                        text: qsTr("New file")
+                        Accessible.name: qsTr("New file")
+                        font.pixelSize: 11
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("New file")
+                        onClicked: panel.startAction("file")
+                    }
+
+                    ToolButton {
+                        objectName: "newFolderButton"
+                        text: qsTr("New folder")
+                        Accessible.name: qsTr("New folder")
+                        font.pixelSize: 11
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("New folder")
+                        onClicked: panel.startAction("folder")
+                    }
+
+                    ToolButton {
+                        objectName: "renameButton"
+                        text: qsTr("Rename")
+                        Accessible.name: qsTr("Rename")
+                        enabled: panel.targetPath.length > 0
+                        font.pixelSize: 11
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Rename the selected item")
+                        onClicked: panel.startAction("rename")
+                    }
+
+                    ToolButton {
+                        objectName: "deleteButton"
+                        text: qsTr("Delete")
+                        Accessible.name: qsTr("Delete")
+                        enabled: panel.targetPath.length > 0
+                        font.pixelSize: 11
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Delete the selected item")
+                        onClicked: panel.startDelete()
+                    }
+
+                    Item { Layout.fillWidth: true }
+                }
             }
 
             Rectangle {
@@ -190,9 +384,13 @@ Rectangle {
                     color: theme.foreground
                 }
 
-                onClicked: {
+                onClicked: function(mouse) {
                     const index = tree.index(row, 0);
-                    if (workspace.isDirectory(index))
+                    panel.targetPath = workspace.pathForIndex(index);
+                    panel.targetIsDir = workspace.isDirectory(index);
+                    if (mouse.button === Qt.RightButton)
+                        return;
+                    if (panel.targetIsDir)
                         tree.toggleExpanded(row);
                     else
                         workspace.activateIndex(index);
@@ -273,5 +471,110 @@ Rectangle {
                     }
                 }
             }
+    }
+
+    Rectangle {
+        id: actionBar
+        objectName: "projectActionBar"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: 88
+        height: panel.actionMode.length > 0 ? actionColumn.implicitHeight + 16 : 0
+        visible: panel.actionMode.length > 0
+        z: 5
+        color: Qt.lighter(theme.background, 1.06)
+
+        ColumnLayout {
+            id: actionColumn
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 6
+
+            Label {
+                Layout.fillWidth: true
+                text: panel.actionHint
+                elide: Text.ElideRight
+                font.pixelSize: 11
+                color: theme.colors.muted || theme.foreground
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: panel.nameError.length > 0
+                text: panel.nameError
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+                color: theme.colors.red
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                TextField {
+                    id: nameField
+                    objectName: "projectNameField"
+                    Accessible.name: qsTr("Name")
+                    Layout.fillWidth: true
+                    visible: panel.actionMode !== "delete"
+                    placeholderText: panel.actionMode === "file" ? qsTr("name.ro") : qsTr("name")
+                    font.pixelSize: 12
+                    onTextChanged: panel.nameError = ""
+                    onAccepted: panel.applyName()
+                    onVisibleChanged: {
+                        if (visible && panel.actionMode === "rename")
+                            selectAll();
+                        if (visible)
+                            forceActiveFocus();
+                    }
+                    Keys.onEscapePressed: panel.cancelAction()
+                }
+
+                Button {
+                    objectName: "projectNameCancel"
+                    text: qsTr("Cancel")
+                    flat: true
+                    font.pixelSize: 11
+                    Material.roundedScale: theme.radius
+                    onClicked: panel.cancelAction()
+                }
+
+                Button {
+                    objectName: "projectNameApply"
+                    visible: panel.actionMode !== "delete"
+                    text: panel.actionMode === "rename" ? qsTr("Rename") : qsTr("Create")
+                    highlighted: true
+                    font.pixelSize: 11
+                    Material.roundedScale: theme.radius
+                    onClicked: panel.applyName()
+                }
+
+                Button {
+                    objectName: "projectDeleteApply"
+                    visible: panel.actionMode === "delete"
+                    text: qsTr("Delete")
+                    flat: true
+                    font.pixelSize: 11
+                    Material.roundedScale: theme.radius
+                    contentItem: Label {
+                        text: qsTr("Delete")
+                        font: parent.font
+                        color: theme.colors.red
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: panel.applyDelete()
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: theme.colors.selection
+            opacity: 0.7
+        }
     }
 }

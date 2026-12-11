@@ -242,6 +242,10 @@ app = "src/main.ro"
 - Open a folder with `Ctrl+Shift+O` or the **Folder** button.
 - A live project tree backed by the file system, with `rolang.toml` detection
   and the project's `entry` opened automatically.
+- Create, rename, and delete files and folders from the project panel
+  (select an item, then use the panel buttons or the inline action bar);
+  open tabs follow renames and close before deletes.
+- Recently opened folders (last eight) are listed on the welcome card.
 - Open any file from the tree; open several files with
   `rostudio a.ro b.ro`.
 - The last project, open files, and active file return on the next launch.
@@ -251,6 +255,7 @@ app = "src/main.ro"
 
 - Multiple tabs, each with its own text, cursor, scroll position, and dirty
   state.
+  Reorder them with `Ctrl+Alt+Left` / `Ctrl+Alt+Right`.
 - Create, open, save, save as, close tab, and switch tabs with the keyboard.
 - **Save All** and **Discard All** when quitting, opening, or creating a new
   file with unsaved tabs.
@@ -337,6 +342,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+S` | Save as |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | Move tab left / right |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+P` | Quick open |
 | `Ctrl+F` / `Ctrl+H` | Find / replace |

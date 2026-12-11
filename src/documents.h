@@ -44,6 +44,8 @@ public:
     void beginInsert(int row) { beginInsertRows({}, row, row); }
     void endInsert() { endInsertRows(); }
     void beginRemove(int row) { beginRemoveRows({}, row, row); }
+    void beginMove(int from, int to) { beginMoveRows({}, from, from, {}, to < from ? to : to + 1); }
+    void endMove() { endMoveRows(); }
     void endRemove() { endRemoveRows(); }
 
 private:

@@ -2,6 +2,7 @@
 
 #include <QFileSystemModel>
 #include <QModelIndex>
+#include <QSettings>
 #include <QObject>
 #include <utility>
 
@@ -19,11 +20,13 @@ class Workspace : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(bool hasFolder READ hasFolder NOTIFY projectChanged)
     Q_PROPERTY(bool hasManifest READ hasManifest NOTIFY projectChanged)
+    Q_PROPERTY(QVariantList recentProjects READ recentProjects NOTIFY recentChanged)
     Q_PROPERTY(QFileSystemModel *model READ model CONSTANT)
     Q_PROPERTY(QModelIndex rootIndex READ rootIndex NOTIFY projectChanged)
 
 public:
-    explicit Workspace(FilePicker *picker = nullptr, QObject *parent = nullptr);
+    explicit Workspace(FilePicker *picker = nullptr, QObject *parent = nullptr,
+                       QSettings *settings = nullptr);
 
     QString rootPath() const { return m_rootPath; }
     QString name() const { return m_name; }
@@ -51,6 +54,12 @@ public:
     Q_INVOKABLE QVariantList manifestTasks() const;
     Q_INVOKABLE QVariantList manifestTargets() const;
     Q_INVOKABLE void activateIndex(const QModelIndex &index);
+    Q_INVOKABLE bool pathExists(const QString &path) const;
+    Q_INVOKABLE bool createFileAt(const QString &path);
+    Q_INVOKABLE bool createFolderAt(const QString &path);
+    Q_INVOKABLE bool renamePathAt(const QString &oldPath, const QString &newPath);
+    Q_INVOKABLE bool deletePathAt(const QString &path);
+    QVariantList recentProjects() const;
     Q_INVOKABLE void refresh();
 
     static QString findRootForFile(const QString &path);
@@ -58,6 +67,7 @@ public:
 signals:
     void projectChanged();
     void messageChanged();
+    void recentChanged();
     void fileRequested(const QString &path);
 
 private:
@@ -65,6 +75,8 @@ private:
     void setMessage(const QString &message);
 
     FilePicker *m_picker = nullptr;
+    QSettings *m_settings = nullptr;
+    QStringList m_recent;
     QFileSystemModel *m_model = nullptr;
     QString m_rootPath;
     QString m_name;

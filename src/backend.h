@@ -63,6 +63,9 @@ public:
     Q_INVOKABLE void activate(int index);
     Q_INVOKABLE void closeAt(int index);
     Q_INVOKABLE void closeCurrent();
+    Q_INVOKABLE bool renameDocumentPath(const QString &oldPath, const QString &newPath);
+    Q_INVOKABLE bool renameDocumentPrefix(const QString &oldDir, const QString &newDir);
+    Q_INVOKABLE bool moveTab(int from, int to);
     Q_INVOKABLE void discardAllChanges();
     Q_INVOKABLE int firstModifiedIndex() const;
     Q_INVOKABLE bool isModifiedAt(int index) const;
