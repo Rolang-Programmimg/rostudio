@@ -10,6 +10,7 @@ Keywords=rolang;ide;editor;development;
 Keywords[da]=rolang;ide;editor;udvikling;
 Exec=rostudio %f
 Icon=rostudio
+MimeType=application/x-rolang;
 Terminal=false
 Categories=Development;IDE;
 StartupWMClass=rostudio
