@@ -176,6 +176,7 @@ void Workspace::applyProject(const QString &root) {
     m_rootPath = path;
     m_manifestPath.clear();
     m_entryPath.clear();
+    m_version.clear();
     m_name = info.fileName();
     if (m_name.isEmpty())
         m_name = tr("Project");
@@ -193,6 +194,8 @@ void Workspace::applyProject(const QString &root) {
                 continue;
             if (match.captured(1) == "name" && !match.captured(2).isEmpty())
                 m_name = match.captured(2);
+            else if (match.captured(1) == "version" && !match.captured(2).isEmpty())
+                m_version = match.captured(2);
             else if (match.captured(1) == "entry" && !match.captured(2).isEmpty())
                 m_entryPath = QDir(path).absoluteFilePath(match.captured(2));
         }

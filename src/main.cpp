@@ -14,6 +14,7 @@
 
 #include "backend.h"
 #include "debugclient.h"
+#include "gitclient.h"
 #include "lspclient.h"
 #include "portalfilepicker.h"
 #include "refactor.h"
@@ -28,7 +29,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("rostudio");
     app.setOrganizationName("RoStudio");
-    app.setApplicationVersion("0.7.0");
+    app.setApplicationVersion("0.8.0");
 
     // Matches the window to rostudio.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -53,6 +54,7 @@ int main(int argc, char *argv[]) {
     TestRunner tests(&backend, &workspace);
     DebugClient debug(&backend, &workspace);
     Refactor refactor(&backend, &workspace);
+    GitClient git(&backend, &workspace);
     QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
     QObject::connect(&runner, &Runner::checkDiagnosticsReady, &lsp,
                      [&lsp](const QVector<LspDiagnostic> &diagnostics) {
@@ -77,6 +79,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("tests", &tests);
     engine.rootContext()->setContextProperty("debug", &debug);
     engine.rootContext()->setContextProperty("refactor", &refactor);
+    engine.rootContext()->setContextProperty("git", &git);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;

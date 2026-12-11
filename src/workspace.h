@@ -12,6 +12,7 @@ class Workspace : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString rootPath READ rootPath NOTIFY projectChanged)
     Q_PROPERTY(QString name READ name NOTIFY projectChanged)
+    Q_PROPERTY(QString version READ version NOTIFY projectChanged)
     Q_PROPERTY(QString manifestPath READ manifestPath NOTIFY projectChanged)
     Q_PROPERTY(QString entryPath READ entryPath NOTIFY projectChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
@@ -25,6 +26,7 @@ public:
 
     QString rootPath() const { return m_rootPath; }
     QString name() const { return m_name; }
+    QString version() const { return m_version; }
     QString manifestPath() const { return m_manifestPath; }
     QString entryPath() const { return m_entryPath; }
     QString message() const { return m_message; }
@@ -61,6 +63,7 @@ private:
     QFileSystemModel *m_model = nullptr;
     QString m_rootPath;
     QString m_name;
+    QString m_version;
     QString m_manifestPath;
     QString m_entryPath;
     QString m_message;

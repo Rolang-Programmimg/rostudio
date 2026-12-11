@@ -3,7 +3,7 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio running the project tests with the Tests panel open](docs/rostudio.png)
+![RoStudio showing Git changes, a diff, and commit controls](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
@@ -11,12 +11,32 @@ intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
 hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
 output panel. **Step 5** was navigation and editing. **Step 6** was the
 debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
-output. **Step 7** is refactoring and tests: project-wide rename and a test
-runner that shows pass/fail and jumps to a failing line. Extract/inline, quick
-fixes, DAP compatibility, watches, project-wide search, and completion follow in
-the [roadmap](ROADMAP.md).
+output. **Step 7** was refactoring and tests: project-wide rename and a test
+runner that shows pass/fail and jumps to a failing line. **Step 8** is project
+and version-control tooling: a Git status/diff/stage/commit panel and manifest
+metadata in the project tree. Package management, custom tasks, extract/inline,
+quick fixes, DAP compatibility, watches, project-wide search, and completion
+follow in the [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Version control
+
+- **Ctrl+Shift+G** opens the Git tool window, showing the branch, ahead/behind
+  markers, changed and staged counts, and every changed file with its status.
+- Select a file to see its diff against `HEAD`; untracked files show their full
+  contents as an added diff. Added and removed lines are coloured.
+- **Stage all** and **Unstage all** work on the whole working tree. The selected
+  file can be staged or unstaged from the diff header, and stage/unstage work in
+  a repository that has no commits yet.
+- Double-click a changed file to open it in the editor.
+- Type a commit message and press **Enter** or **Commit**. The commit runs
+  asynchronously, reports Git's error if it fails, and clears the field on
+  success. Nothing is committed unless changes are staged.
+- The project header shows the manifest version and opens `rolang.toml` when
+  clicked.
+- `git status`, diffs, staging, and commits run through one ordered process
+  queue, so the UI never blocks on the repository.
 
 ### Refactoring and tests
 
@@ -78,8 +98,8 @@ the [roadmap](ROADMAP.md).
   a temporary file, so unsaved text can be formatted without touching disk. The
   result is only applied if the document did not change while formatting.
 - **Ctrl+Shift+B** builds the current project or file with `rolang build`.
-- The bottom tool window switches between **Problems**, **Output**, and
-  **Tests** and stays visible with its diagnostic count when collapsed.
+- The bottom tool window switches between **Problems**, **Output**, **Tests**,
+  and **Git** and stays visible with its diagnostic count when collapsed.
 
 ### Language intelligence
 
@@ -177,6 +197,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+M` | Show or hide the bottom panel |
 | `Ctrl+Shift+T` | Show the Tests panel |
 | `Ctrl+Alt+T` | Run all tests |
+| `Ctrl+Shift+G` | Show or hide the Git panel |
 | `F5` | Run, or continue while debugging |
 | `Shift+F9` | Debug |
 | `F9` | Toggle breakpoint |
@@ -198,7 +219,7 @@ the RoLang repository (`make install`) is enough.
 - `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
   `build` asynchronously, merges checker diagnostics, and owns the Output
   stream.
-- `src/BottomPanel.qml` is the shared Problems/Output/Tests tool window.
+- `src/BottomPanel.qml` is the shared Problems/Output/Tests/Git tool window.
 - `src/CommandPalette.qml` is the searchable command and quick-open list.
 - `src/FindBar.qml` is the find/replace overlay; the actual search, replacement,
   comment, line, and bracket logic lives in `src/CodeEditor.qml`.
@@ -212,6 +233,9 @@ the RoLang repository (`make install`) is enough.
   open documents through `Backend` and closed files through `QSaveFile`.
 - `src/testrunner.{h,cpp}` discovers RoLang test files, runs them one at a time,
   and parses failure locations for jump-to-line.
+- `src/gitclient.{h,cpp}` queues `git status`, diff, add, restore, and commit
+  commands, parses porcelain status, and exposes branch, files, and diffs to the
+  Git panel.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
   the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
@@ -226,8 +250,10 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 7 still needs extract function/variable, inline, safe delete, quick fixes
-from the checker, unused-symbol inspections, and an import organizer. Step 6
+Step 8 still needs package/dependency management for `rolang.toml` projects, a
+custom task runner, and build-target selection. Step 7 still needs extract
+function/variable, inline, safe delete, quick fixes from the checker,
+unused-symbol inspections, and an import organizer. Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs project-wide search, regex search,

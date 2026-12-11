@@ -13,7 +13,7 @@ Rectangle {
     signal toggleRequested()
     signal tabRequested(int tab)
 
-    implicitHeight: expanded ? (currentTab === 2 ? 300 : 220) : 28
+    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 380 : 220) : 28
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -148,6 +148,57 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectTab(2)
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: gitLabel.implicitWidth + 24
+
+                    RowLayout {
+                        id: gitTab
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Label {
+                            id: gitLabel
+                            text: qsTr("Git")
+                            font.pixelSize: 11
+                            font.bold: root.currentTab === 3
+                            color: root.currentTab === 3 ? theme.foreground
+                                                         : (theme.colors.muted || theme.foreground)
+                        }
+
+                        Rectangle {
+                            visible: git.changedCount > 0
+                            implicitHeight: 15
+                            implicitWidth: Math.max(19, gitCount.implicitWidth + 8)
+                            radius: 7
+                            color: theme.accent
+
+                            Label {
+                                id: gitCount
+                                anchors.centerIn: parent
+                                text: git.changedCount
+                                font.pixelSize: 9
+                                font.bold: true
+                                color: theme.accentForeground
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        visible: root.currentTab === 3
+                        color: theme.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectTab(3)
                     }
                 }
 
@@ -423,6 +474,339 @@ Rectangle {
                             background: null
                             padding: 4
                         }
+                    }
+                }
+            }
+
+            Item {
+                id: gitPage
+
+                readonly property string diffHtml: {
+                    const lines = git.diff.length > 0 ? git.diff.split("\n") : [];
+                    let html = "";
+                    for (let i = 0; i < lines.length; ++i) {
+                        const line = lines[i];
+                        let color = theme.foreground;
+                        if (line.startsWith("+++") || line.startsWith("---"))
+                            color = theme.colors.muted || theme.foreground;
+                        else if (line.startsWith("+"))
+                            color = theme.colors.green;
+                        else if (line.startsWith("-"))
+                            color = theme.colors.red;
+                        else if (line.startsWith("@@"))
+                            color = theme.accent;
+                        const escaped = line.replace(/&/g, "&amp;")
+                                            .replace(/</g, "&lt;")
+                                            .replace(/>/g, "&gt;")
+                                            .replace(/\t/g, "    ")
+                                            .replace(/ /g, "\u00a0");
+                        html += "<span style=\"color:" + color + "\">" + escaped + "</span>";
+                        if (i + 1 < lines.length)
+                            html += "<br/>";
+                    }
+                    return html;
+                }
+
+                function submitCommit() {
+                    if (commitMessage.text.trim().length > 0 && git.stagedCount > 0)
+                        git.commit(commitMessage.text);
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: "Git"
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: theme.accent
+                        }
+                        Label {
+                            text: git.available ? git.branch : qsTr("No repository")
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: theme.foreground
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: git.statusText
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            color: theme.colors.muted || theme.foreground
+                        }
+                        Label {
+                            visible: git.busy
+                            text: qsTr("Working…")
+                            font.pixelSize: 10
+                            color: theme.colors.muted || theme.foreground
+                        }
+                        Button {
+                            text: qsTr("Stage all")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: git.available && git.hasUnstaged && !git.busy
+                            Material.roundedScale: theme.radius
+                            onClicked: git.stageAll()
+                        }
+                        Button {
+                            text: qsTr("Unstage all")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: git.available && git.stagedCount > 0 && !git.busy
+                            Material.roundedScale: theme.radius
+                            onClicked: git.unstageAll()
+                        }
+                        Button {
+                            text: qsTr("Refresh")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: git.available && !git.busy
+                            Material.roundedScale: theme.radius
+                            onClicked: git.refresh()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        TextField {
+                            id: commitMessage
+                            objectName: "gitCommitMessage"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Commit message")
+                            font.pixelSize: 12
+                            enabled: git.available
+                            onAccepted: gitPage.submitCommit()
+                        }
+                        Button {
+                            id: commitButton
+                            text: qsTr("Commit")
+                            font.pixelSize: 11
+                            font.bold: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: git.available && git.stagedCount > 0
+                                     && commitMessage.text.trim().length > 0 && !git.busy
+                            Material.roundedScale: theme.radius
+                            onClicked: gitPage.submitCommit()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.preferredWidth: 300
+                            Layout.fillHeight: true
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Label {
+                                    text: qsTr("Changes")
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: theme.foreground
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: git.changedCount
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: 10
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+
+                            ListView {
+                                id: gitFiles
+                                objectName: "gitFiles"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                model: git.model
+                                currentIndex: git.selectedRow
+                                spacing: 1
+
+                                delegate: Rectangle {
+                                    id: gitRow
+                                    required property int index
+                                    required property string fileName
+                                    required property string relative
+                                    required property string directory
+                                    required property string indexStatus
+                                    required property string workTreeStatus
+                                    required property bool staged
+                                    required property bool unstaged
+                                    required property bool untracked
+                                    required property bool conflicted
+
+                                    width: ListView.view.width
+                                    height: 26
+                                    color: gitFiles.currentIndex === gitRow.index
+                                           ? theme.colors.selection
+                                           : (gitMouse.containsMouse
+                                              ? Qt.lighter(theme.background, 1.08) : "transparent")
+
+                                    MouseArea {
+                                        id: gitMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: git.selectFile(gitRow.index)
+                                        onDoubleClicked: git.openFile(gitRow.index)
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 8
+                                        spacing: 7
+
+                                        Label {
+                                            Layout.preferredWidth: 14
+                                            text: gitRow.conflicted ? "!" :
+                                                  gitRow.untracked ? "U" :
+                                                  (gitRow.indexStatus !== " " && gitRow.indexStatus !== "?"
+                                                   ? gitRow.indexStatus : gitRow.workTreeStatus)
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                            color: gitRow.conflicted ? theme.colors.red
+                                                 : gitRow.staged ? theme.colors.green
+                                                                 : theme.accent
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: gitRow.fileName
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 120
+                                            text: gitRow.directory
+                                            elide: Text.ElideMiddle
+                                            font.pixelSize: 10
+                                            horizontalAlignment: Text.AlignRight
+                                            color: theme.colors.muted || theme.foreground
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: git.changedCount === 0
+                                    text: git.available ? qsTr("No changes")
+                                                        : qsTr("Not a Git repository")
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 1
+                            color: theme.colors.selection
+                            opacity: 0.6
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: git.diffTitle.length > 0 ? git.diffTitle
+                                                                   : qsTr("Select a changed file")
+                                    elide: Text.ElideMiddle
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: theme.foreground
+                                }
+                                Button {
+                                    text: qsTr("Stage")
+                                    font.pixelSize: 11
+                                    flat: true
+                                    focusPolicy: Qt.NoFocus
+                                    visible: git.hasSelection
+                                    enabled: git.selectedUnstaged && !git.busy
+                                    Material.roundedScale: theme.radius
+                                    onClicked: git.stageSelected()
+                                }
+                                Button {
+                                    text: qsTr("Unstage")
+                                    font.pixelSize: 11
+                                    flat: true
+                                    focusPolicy: Qt.NoFocus
+                                    visible: git.hasSelection
+                                    enabled: git.selectedStaged && !git.busy
+                                    Material.roundedScale: theme.radius
+                                    onClicked: git.unstageSelected()
+                                }
+                            }
+
+                            ScrollView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+
+                                TextArea {
+                                    objectName: "gitDiff"
+                                    width: Math.max(parent.width, implicitWidth)
+                                    readOnly: true
+                                    text: gitPage.diffHtml
+                                    textFormat: TextEdit.RichText
+                                    wrapMode: TextArea.NoWrap
+                                    selectByMouse: true
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 11
+                                    color: theme.foreground
+                                    palette.text: theme.foreground
+                                    background: null
+                                    padding: 6
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: git.message.length > 0
+                        text: git.message
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        font.pixelSize: 10
+                        color: git.messageIsError ? theme.colors.red
+                                                  : (theme.colors.muted || theme.foreground)
+                    }
+                }
+
+                Connections {
+                    target: git
+
+                    function onCommitted() {
+                        commitMessage.text = "";
+                        commitMessage.forceActiveFocus();
                     }
                 }
             }

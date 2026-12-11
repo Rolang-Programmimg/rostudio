@@ -103,10 +103,21 @@ Rectangle {
                 Label {
                     Layout.fillWidth: true
                     visible: workspace.hasManifest
-                    text: "rolang.toml"
+                    text: workspace.version.length > 0
+                          ? "rolang.toml · v" + workspace.version : "rolang.toml"
                     elide: Text.ElideRight
                     font.pixelSize: 10
                     color: theme.accent
+                    ToolTip.visible: manifestMouse.containsMouse
+                    ToolTip.text: qsTr("Open the project manifest")
+
+                    MouseArea {
+                        id: manifestMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: workspace.activateIndex(workspace.indexForPath(workspace.manifestPath))
+                    }
                 }
             }
 

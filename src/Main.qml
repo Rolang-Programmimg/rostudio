@@ -61,6 +61,10 @@ ApplicationWindow {
         { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
         { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
+        { title: qsTr("Show Git"), subtitle: "Ctrl+Shift+G", action: "showGit" },
+        { title: qsTr("Refresh Git status"), action: "refreshGit" },
+        { title: qsTr("Stage all changes"), action: "stageAll" },
+        { title: qsTr("Unstage all changes"), action: "unstageAll" },
         { title: qsTr("Find"), subtitle: "Ctrl+F", action: "find" },
         { title: qsTr("Replace"), subtitle: "Ctrl+H", action: "replace" },
         { title: qsTr("Go to line"), subtitle: "Ctrl+G", action: "goto" },
@@ -222,6 +226,20 @@ ApplicationWindow {
         tests.runAll();
     }
 
+    function revealGit() {
+        win.problemsOpen = true;
+        win.bottomTab = 3;
+    }
+
+    function showGit() {
+        if (win.problemsOpen && win.bottomTab === 3) {
+            win.problemsOpen = false;
+            return;
+        }
+        win.revealGit();
+        git.refresh();
+    }
+
     function openCommandPalette() {
         commandPalette.openWith(win.commandItems, qsTr("Type a command…"));
     }
@@ -348,6 +366,17 @@ ApplicationWindow {
             win.runTests();
         } else if (action === "showTests") {
             win.showTests();
+        } else if (action === "showGit") {
+            win.showGit();
+        } else if (action === "refreshGit") {
+            win.revealGit();
+            git.refresh();
+        } else if (action === "stageAll") {
+            win.revealGit();
+            git.stageAll();
+        } else if (action === "unstageAll") {
+            win.revealGit();
+            git.unstageAll();
         } else if (action === "problems") {
             win.showProblems();
         } else if (action === "shortcuts") {
@@ -370,6 +399,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
     Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.showProblems() }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: !win.dialogOpen; onActivated: win.showTests() }
+    Shortcut { sequence: "Ctrl+Shift+G"; enabled: !win.dialogOpen; onActivated: win.showGit() }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.dialogOpen && !tests.running; onActivated: win.runTests() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
     Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: win.runAction("run") }
@@ -560,6 +590,13 @@ ApplicationWindow {
                         Material.roundedScale: theme.radius
                         enabled: !runner.running && !debug.active
                         onClicked: runner.build()
+                    }
+                    ToolButton {
+                        text: qsTr("Git")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        onClicked: win.showGit()
                     }
 
                     Rectangle {
@@ -907,6 +944,8 @@ ApplicationWindow {
                         onTabRequested: function(tab) {
                             win.bottomTab = tab;
                             win.problemsOpen = true;
+                            if (tab === 3)
+                                git.refresh();
                         }
                     }
                 }
@@ -958,6 +997,19 @@ ApplicationWindow {
                         text: workspace.name
                         font.pixelSize: 11
                         color: theme.colors.muted || theme.foreground
+                    }
+
+                    Label {
+                        visible: git.available
+                        text: "Git · " + git.branch
+                        font.pixelSize: 11
+                        color: theme.accent
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.showGit()
+                        }
                     }
 
                     Label {
@@ -1172,6 +1224,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Shift+M", action: qsTr("Toggle problems") },
                     { keys: "Ctrl+Shift+T", action: qsTr("Show tests") },
                     { keys: "Ctrl+Alt+T", action: qsTr("Run all tests") },
+                    { keys: "Ctrl+Shift+G", action: qsTr("Show Git") },
                     { keys: "F5", action: qsTr("Run or continue") },
                     { keys: "Shift+F9", action: qsTr("Debug") },
                     { keys: "F9", action: qsTr("Toggle breakpoint") },
@@ -1387,6 +1440,15 @@ ApplicationWindow {
 
         function onJumpRequested(path, line, column) {
             editor.goToLocation(line, column);
+        }
+    }
+
+    Connections {
+        target: git
+
+        function onOpenRequested(path) {
+            backend.openPath(path);
+            editor.forceActiveFocus();
         }
     }
 

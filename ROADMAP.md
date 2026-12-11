@@ -91,11 +91,15 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   the checker, unused-symbol inspections, import organizer, and semantic rename
   through the language server.
 
-## Step 8 — project and VCS tooling
+## Step 8 — project and VCS tooling (core done)
 
-- Git status, diffs, staging, and commit from the IDE.
-- Module/package management for `rolang.toml` projects.
-- Task runner and build targets.
+- Git status with branch and ahead/behind markers, changed-file list, coloured
+  diffs against HEAD, per-file and bulk staging, and commits with error
+  reporting.
+- Manifest metadata in the project header: name, version, and a click to open
+  `rolang.toml`.
+- Still to add: package/dependency management for `rolang.toml` projects, a
+  custom task runner, and build-target selection.
 
 ## Step 9 — ship it
 

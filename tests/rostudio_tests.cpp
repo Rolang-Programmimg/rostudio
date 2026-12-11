@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
@@ -23,6 +24,7 @@
 #include "backend.h"
 #include "refactor.h"
 #include "filepicker.h"
+#include "gitclient.h"
 #include "lspclient.h"
 #include "debugclient.h"
 #include "testrunner.h"
@@ -77,6 +79,13 @@ public:
     void cancel() { emit canceled(); }
     void fail(const QString &message) { emit failed(message); }
 };
+
+int runGit(const QString &directory, const QStringList &arguments) {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start(QStringLiteral("git"), arguments);
+    return process.waitForFinished(30000) ? process.exitCode() : -1;
+}
 
 QString fakeTestRolang(const QString &directory) {
     const QString path = directory + "/fake-test-rolang";
@@ -372,6 +381,7 @@ private slots:
 
         QVERIFY(workspace.openFolder(dir.path()));
         QCOMPARE(workspace.name(), QString("demo"));
+        QCOMPARE(workspace.version(), QString("1.0.0"));
         QCOMPARE(workspace.rootPath(), QFileInfo(dir.path()).canonicalFilePath());
         QCOMPARE(workspace.manifestPath(), dir.filePath("rolang.toml"));
         QCOMPARE(workspace.entryPath(), dir.filePath("src/main.ro"));
@@ -752,6 +762,7 @@ private slots:
         QVERIFY(backend.openPath(dir.filePath("tests/pass.ro")));
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
 
         const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
         qputenv("ROSTUDIO_ROLANG", fakeTestRolang(dir.path()).toUtf8());
@@ -819,6 +830,7 @@ private slots:
         QVERIFY(backend.openPath(utilFile));
         backend.activate(0);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
 
         const int position = backend.text().indexOf("total");
         QVERIFY(position > 0);
@@ -842,6 +854,81 @@ private slots:
                  QString("let total := 2;\nlet other := total;\n"));
         QVERIFY(refactor.message().contains("6"));
         QCOMPARE(backend.modifiedCount(), 3);
+    }
+
+    void gitClientTracksStagesAndCommits() {
+        QTemporaryDir dir;
+        QCOMPARE(runGit(dir.path(), {"init", "-q", "-b", "main"}), 0);
+        QCOMPARE(runGit(dir.path(), {"config", "user.email", "test@example.com"}), 0);
+        QCOMPARE(runGit(dir.path(), {"config", "user.name", "Test"}), 0);
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        GitClient git(&backend, &workspace);
+
+        QTRY_VERIFY(git.available());
+        QTRY_COMPARE(git.branch(), QString("main"));
+        QTRY_COMPARE(git.changedCount(), 0);
+        QTRY_COMPARE(git.statusText(), QString("Working tree clean"));
+
+        QVERIFY(write(dir.filePath("main.ro"), "let x := 1;\n"));
+        git.refresh();
+        QTRY_COMPARE(git.changedCount(), 1);
+        QCOMPARE(git.model()->rowCount(), 1);
+        QCOMPARE(git.model()->index(0, 0).data(GitFileModel::NameRole).toString(),
+                 QString("main.ro"));
+        QCOMPARE(git.model()->index(0, 0).data(GitFileModel::UntrackedRole).toBool(), true);
+        QTRY_VERIFY(git.diff().contains("+let x := 1;"));
+        QCOMPARE(git.selectedUnstaged(), true);
+        QCOMPARE(git.selectedStaged(), false);
+
+        git.stageAll();
+        QTRY_COMPARE(git.stagedCount(), 1);
+        QTRY_COMPARE(git.hasUnstaged(), false);
+        QTRY_COMPARE(git.selectedStaged(), true);
+
+        git.commit("Initial commit");
+        QTRY_COMPARE(git.changedCount(), 0);
+        QVERIFY(git.message().contains("Committed"));
+
+        QVERIFY(write(dir.filePath("main.ro"), "let x := 2;\n"));
+        git.refresh();
+        QTRY_COMPARE(git.changedCount(), 1);
+        QTRY_VERIFY(git.diff().contains("+let x := 2;"));
+        QCOMPARE(git.selectedUnstaged(), true);
+
+        git.stageSelected();
+        QTRY_COMPARE(git.stagedCount(), 1);
+        QTRY_COMPARE(git.selectedStaged(), true);
+        git.unstageSelected();
+        QTRY_COMPARE(git.stagedCount(), 0);
+        QTRY_COMPARE(git.selectedUnstaged(), true);
+    }
+
+    void gitClientHandlesAnUnbornRepository() {
+        QTemporaryDir dir;
+        QCOMPARE(runGit(dir.path(), {"init", "-q", "-b", "main"}), 0);
+        const QString file = dir.filePath("new.ro");
+        QVERIFY(write(file, "let y := 1;\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(file));
+        GitClient git(&backend, &workspace);
+
+        QTRY_VERIFY(git.available());
+        QTRY_COMPARE(git.branch(), QString("main"));
+        QTRY_COMPARE(git.changedCount(), 1);
+        QTRY_VERIFY(git.diff().contains("+let y := 1;"));
+
+        git.stageAll();
+        QTRY_COMPARE(git.stagedCount(), 1);
+        git.unstageAll();
+        QTRY_COMPARE(git.stagedCount(), 0);
+        QTRY_COMPARE(git.changedCount(), 1);
+        QCOMPARE(git.model()->index(0, 0).data(GitFileModel::UntrackedRole).toBool(), true);
     }
 
     void lspStreamsDiagnosticsAndHover() {
@@ -1014,6 +1101,7 @@ private slots:
         DebugClient debug(&backend, &workspace);
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1030,6 +1118,7 @@ private slots:
         engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1141,6 +1230,7 @@ private slots:
         DebugClient debug(&backend, &workspace);
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
         lsp.start();
@@ -1162,6 +1252,7 @@ private slots:
         engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1217,6 +1308,7 @@ private slots:
         DebugClient debug(&backend, &workspace);
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -1234,6 +1326,7 @@ private slots:
         engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1264,6 +1357,7 @@ private slots:
         DebugClient debug(&backend, &workspace);
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1280,6 +1374,7 @@ private slots:
         engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
