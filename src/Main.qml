@@ -41,6 +41,7 @@ ApplicationWindow {
     property point cursorPoint: Qt.point(0, 0)
     property bool symbolSearchPending: false
     property bool codeActionRequested: false
+    property int editingRunConfig: -1
     property bool awaitingLspRename: false
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
@@ -70,6 +71,9 @@ ApplicationWindow {
         { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
         { title: qsTr("Show Git"), subtitle: "Ctrl+Shift+G", action: "showGit" },
         { title: qsTr("Show tasks"), subtitle: "Ctrl+Alt+Shift+T", action: "showTasks" },
+        { title: qsTr("Run active configuration"), subtitle: "Ctrl+Shift+R", action: "runActiveConfig" },
+        { title: qsTr("New run configuration…"), action: "newRunConfig" },
+        { title: qsTr("Edit active run configuration…"), action: "editRunConfig" },
         { title: qsTr("Refresh Git status"), action: "refreshGit" },
         { title: qsTr("Stage all changes"), action: "stageAll" },
         { title: qsTr("Unstage all changes"), action: "unstageAll" },
@@ -294,7 +298,13 @@ ApplicationWindow {
             return { title: qsTr("Run task %1").arg(task.name), subtitle: task.command,
                      action: "task:" + task.name };
         });
-        commandPalette.openWith(win.commandItems.concat(taskItems), qsTr("Type a command…"));
+        const configItems = runConfigs.configs.map(function(config, index) {
+            return { title: qsTr("Run configuration: %1").arg(config.name),
+                     subtitle: config.target.length > 0 ? config.target : qsTr("project entry"),
+                     action: "runConfig:" + index };
+        });
+        commandPalette.openWith(win.commandItems.concat(taskItems).concat(configItems),
+                                qsTr("Type a command…"));
     }
 
     function openQuickOpen() {
@@ -501,6 +511,42 @@ ApplicationWindow {
         bottomPanel.searchFocusRequest++;
     }
 
+    function openRunConfigEditor(index) {
+        win.editingRunConfig = index;
+        const config = index >= 0 ? runConfigs.configAt(index)
+                                   : { name: "", target: "", arguments: "",
+                                       workingDirectory: "", environment: "", mainTypes: "" };
+        rcName.text = config.name || "";
+        rcTarget.text = config.target || "";
+        rcArgs.text = config.arguments || "";
+        rcWorkDir.text = config.workingDirectory || "";
+        rcEnv.text = config.environment || "";
+        rcMainTypes.text = config.mainTypes || "";
+        runConfigDialog.open();
+    }
+
+    function applyRunConfig() {
+        const index = runConfigs.saveConfig(win.editingRunConfig, rcName.text, rcTarget.text,
+                                            rcArgs.text, rcWorkDir.text, rcEnv.text, rcMainTypes.text);
+        if (index < 0) {
+            backend.reportMessage(qsTr("Give the run configuration a name."), true);
+            return;
+        }
+        runConfigDialog.close();
+        editor.forceActiveFocus();
+    }
+
+    function runActiveConfiguration() {
+        const index = runConfigs.activeIndex;
+        if (index < 0) {
+            backend.reportMessage(qsTr("No active run configuration. Create one from the command palette."), true);
+            return;
+        }
+        win.problemsOpen = true;
+        win.bottomTab = 1;
+        runner.runConfiguration(runConfigs.configAt(index));
+    }
+
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
@@ -664,6 +710,16 @@ ApplicationWindow {
             win.showGit();
         } else if (action === "showTasks") {
             win.showTasks();
+        } else if (action === "runActiveConfig") {
+            win.runActiveConfiguration();
+        } else if (action === "newRunConfig") {
+            win.openRunConfigEditor(-1);
+        } else if (action === "editRunConfig") {
+            win.openRunConfigEditor(runConfigs.activeIndex);
+        } else if (action.startsWith("runConfig:")) {
+            const index = parseInt(action.substring(10));
+            runConfigs.setActive(index);
+            win.runActiveConfiguration();
         } else if (action.startsWith("task:")) {
             win.revealTasks();
             tasks.runTaskByName(action.substring(5));
@@ -731,6 +787,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Space"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCompletion() }
     Shortcut { sequence: "Ctrl+T"; enabled: !win.dialogOpen; onActivated: win.goToWorkspaceSymbol() }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: !win.dialogOpen; onActivated: win.showProjectSearch(false) }
+    Shortcut { sequence: "Ctrl+Shift+R"; enabled: !win.dialogOpen && !runner.running; onActivated: win.runActiveConfiguration() }
     Shortcut { sequence: "Ctrl+Alt+B"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.openBreakpointCondition(0) }
     Shortcut { sequence: "Ctrl+Alt+R"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.runToCursor() }
     Shortcut { sequence: "Ctrl+Period"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCodeActions() }
@@ -1619,6 +1676,123 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: runConfigDialog
+        objectName: "runConfigDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 520
+        title: qsTr("Run configuration")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: {
+            rcName.forceActiveFocus();
+            rcName.selectAll();
+        }
+        onRejected: editor.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 460
+            spacing: 10
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            TextField {
+                id: rcName
+                objectName: "runConfigName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Name")
+                font.pixelSize: 13
+            }
+            TextField {
+                id: rcTarget
+                objectName: "runConfigTarget"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Target (empty = project entry)")
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+            }
+            TextField {
+                id: rcArgs
+                objectName: "runConfigArguments"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Arguments")
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+            }
+            TextField {
+                id: rcWorkDir
+                objectName: "runConfigWorkingDirectory"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Working directory (empty = target folder)")
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+            }
+            TextArea {
+                id: rcEnv
+                objectName: "runConfigEnvironment"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+                placeholderText: qsTr("Environment (KEY=VALUE per line)")
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+                wrapMode: TextArea.Wrap
+                background: Rectangle {
+                    color: theme.background
+                    border.color: theme.colors.selection
+                    radius: Math.min(4, theme.radius)
+                }
+            }
+            TextField {
+                id: rcMainTypes
+                objectName: "runConfigMainTypes"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Main types (e.g. i64,string)")
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+                onAccepted: win.applyRunConfig()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    text: qsTr("Delete")
+                    flat: true
+                    visible: win.editingRunConfig >= 0
+                    Material.roundedScale: theme.radius
+                    onClicked: {
+                        runConfigs.removeConfig(win.editingRunConfig);
+                        runConfigDialog.close();
+                        editor.forceActiveFocus();
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: runConfigDialog.close()
+                }
+                Button {
+                    text: qsTr("Save")
+                    highlighted: true
+                    enabled: rcName.text.trim().length > 0
+                    Material.roundedScale: theme.radius
+                    onClicked: win.applyRunConfig()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: breakpointDialog
         objectName: "breakpointDialog"
         anchors.centerIn: Overlay.overlay
@@ -2135,6 +2309,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Alt+R", action: qsTr("Run to cursor") },
                     { keys: "Ctrl+T", action: qsTr("Go to symbol in workspace") },
                     { keys: "Ctrl+Shift+F", action: qsTr("Search in project") },
+                    { keys: "Ctrl+Shift+R", action: qsTr("Run active configuration") },
                     { keys: "Ctrl+.", action: qsTr("Code actions") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },

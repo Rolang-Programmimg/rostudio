@@ -20,6 +20,58 @@ Runner::~Runner() {
     }
 }
 
+namespace {
+
+// Splits a command-line style arguments string: whitespace separates,
+// single/double quotes group, backslash escapes the next character
+// (inside double quotes too).
+QStringList splitArguments(const QString &text) {
+    const QChar singleQuote(39);
+    const QChar doubleQuote(34);
+    const QChar backslash(92);
+    const QChar nul(0);
+    QStringList parts;
+    QString current;
+    bool quoted = false;
+    bool hasToken = false;
+    QChar quote = nul;
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar c = text.at(i);
+        if (quoted) {
+            if (c == quote) {
+                quoted = false;
+            } else if (c == backslash && i + 1 < text.size()) {
+                current += text.at(++i);
+            } else {
+                current += c;
+            }
+            continue;
+        }
+        if (c == singleQuote || c == doubleQuote) {
+            quoted = true;
+            quote = c;
+            hasToken = true;
+        } else if (c == backslash && i + 1 < text.size()) {
+            current += text.at(++i);
+            hasToken = true;
+        } else if (c.isSpace()) {
+            if (hasToken || !current.isEmpty()) {
+                parts.append(current);
+                current.clear();
+                hasToken = false;
+            }
+        } else {
+            current += c;
+            hasToken = true;
+        }
+    }
+    if (hasToken || !current.isEmpty())
+        parts.append(current);
+    return parts;
+}
+
+} // namespace
+
 Runner::Runner(Backend *backend, Workspace *workspace, QObject *parent)
     : QObject(parent), m_backend(backend), m_workspace(workspace) {
     qRegisterMetaType<QVector<LspDiagnostic>>("QVector<LspDiagnostic>");
@@ -214,6 +266,97 @@ void Runner::runTarget(const QString &path) {
               info.absolutePath());
 }
 
+void Runner::runConfiguration(const QVariantMap &config) {
+    if (m_running)
+        return;
+    m_task = Task::Run;
+    emit taskChanged();
+    if (!prepareFile())
+        return;
+
+    auto field = [&config](const QString &key) {
+        return config.value(key).toString().trimmed();
+    };
+    const QString name = field(QStringLiteral("name"));
+
+    // Resolve the target (empty = the usual entry/current-file defaults).
+    QString targetArg;
+    QString targetDirectory;
+    const QString targetField = field(QStringLiteral("target"));
+    if (!targetField.isEmpty()) {
+        QFileInfo info(targetField);
+        if (info.isRelative()) {
+            const QString base = m_workspace && m_workspace->hasFolder()
+                                     ? m_workspace->rootPath()
+                                     : (m_backend && m_backend->hasFile() ? m_backend->directory()
+                                                                          : QDir::homePath());
+            info = QFileInfo(QDir(base).absoluteFilePath(targetField));
+        }
+        if (!info.exists()) {
+            fail(tr("Run configuration '%1': target %2 does not exist.").arg(name, targetField));
+            return;
+        }
+        targetArg = info.absoluteFilePath();
+        targetDirectory = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+    } else if (m_workspace && m_workspace->hasFolder() && !m_workspace->entryPath().isEmpty()) {
+        targetArg = m_workspace->entryPath();
+        targetDirectory = m_workspace->rootPath();
+    } else if (m_workspace && m_workspace->hasFolder() && m_workspace->hasManifest()) {
+        targetArg = m_workspace->rootPath();
+        targetDirectory = m_workspace->rootPath();
+    } else if (m_backend && m_backend->hasFile()) {
+        targetArg = m_backend->filePath();
+        targetDirectory = m_backend->directory();
+    } else {
+        fail(tr("Run configuration '%1': there is no file or project to run.").arg(name));
+        return;
+    }
+
+    // Working directory (empty = target directory).
+    QString workingDirectory = targetDirectory;
+    const QString workField = field(QStringLiteral("workingDirectory"));
+    if (!workField.isEmpty()) {
+        QString expanded = workField;
+        if (expanded == QLatin1String("~") || expanded.startsWith(QStringLiteral("~/")))
+            expanded = QDir::homePath() + expanded.mid(1);
+        QFileInfo info(expanded);
+        if (info.isRelative()) {
+            const QString base = m_workspace && m_workspace->hasFolder() ? m_workspace->rootPath()
+                                                                          : targetDirectory;
+            info = QFileInfo(QDir(base).absoluteFilePath(expanded));
+        }
+        if (!info.isDir()) {
+            fail(tr("Run configuration '%1': working directory %2 does not exist.")
+                     .arg(name, workField));
+            return;
+        }
+        workingDirectory = info.absoluteFilePath();
+    }
+
+    // Environment (KEY=VALUE lines).
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    const QStringList envLines = config.value(QStringLiteral("environment")).toString().split('\n');
+    for (const QString &rawLine : envLines) {
+        const QString line = rawLine.trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        const int eq = line.indexOf(QLatin1Char('='));
+        const QString key = eq > 0 ? line.left(eq).trimmed() : QString();
+        const QRegularExpression keyPattern(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*$"));
+        if (eq < 0 || !keyPattern.match(key).hasMatch()) {
+            fail(tr("Run configuration '%1': invalid environment line '%2'.").arg(name, line));
+            return;
+        }
+        environment.insert(key, line.mid(eq + 1));
+    }
+
+    QStringList arguments{QStringLiteral("run")};
+    if (!field(QStringLiteral("mainTypes")).isEmpty())
+        arguments << QStringLiteral("--main-types") << field(QStringLiteral("mainTypes"));
+    arguments << targetArg << splitArguments(config.value(QStringLiteral("arguments")).toString());
+    startTask(Task::Run, arguments, workingDirectory, environment);
+}
+
 void Runner::buildTarget(const QString &path) {
     if (m_running)
         return;
@@ -301,6 +444,11 @@ bool Runner::prepareFile() {
 }
 
 bool Runner::startTask(Task task, const QStringList &arguments, const QString &workingDirectory) {
+    return startTask(task, arguments, workingDirectory, QProcessEnvironment::systemEnvironment());
+}
+
+bool Runner::startTask(Task task, const QStringList &arguments, const QString &workingDirectory,
+                       const QProcessEnvironment &environment) {
     const QString program = rolangExecutable();
     if (program.isEmpty()) {
         fail(tr("rolang was not found on PATH."));
@@ -322,6 +470,7 @@ bool Runner::startTask(Task task, const QStringList &arguments, const QString &w
     m_process->setProgram(program);
     m_process->setArguments(arguments);
     m_process->setWorkingDirectory(workingDirectory);
+    m_process->setProcessEnvironment(environment);
     m_process->start();
     return true;
 }

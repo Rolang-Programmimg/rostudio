@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE void build();
     // Run or bundle one manifest target (`[targets]` in rolang.toml).
     Q_INVOKABLE void runTarget(const QString &path);
+    Q_INVOKABLE void runConfiguration(const QVariantMap &config);
     Q_INVOKABLE void buildTarget(const QString &path);
     Q_INVOKABLE void formatDocument();
     Q_INVOKABLE void stop();
@@ -66,6 +67,8 @@ private:
     QString taskName(Task task) const;
     bool prepareFile();
     bool startTask(Task task, const QStringList &arguments, const QString &workingDirectory);
+    bool startTask(Task task, const QStringList &arguments, const QString &workingDirectory,
+                   const QProcessEnvironment &environment);
     void fail(const QString &message);
     void appendOutput(const QString &text);
     void setStatus(const QString &status, int exitCode);

@@ -26,6 +26,7 @@
 #include "cli.h"
 #include "recovery.h"
 #include "projectsearch.h"
+#include "runconfigs.h"
 #include "refactor.h"
 #include "filepicker.h"
 #include "gitclient.h"
@@ -145,7 +146,7 @@ QString fakeRolang(const QString &directory) {
     write(path,
           "#!/bin/sh\n"
           "case \"$1\" in\n"
-          "  run) echo 'fake run output'; exit 0;;\n"
+          "  run) echo \"fake run output args:$* pwd:$(pwd) TESTVAR:${TESTVAR:-}\"; exit 0;;\n"
           "  check) printf '{\"file\":\"%s\",\"line\":1,\"column\":1,\"code\":4,\"message\":\"fake check\"}\\n' \"$2\"; exit 4;;\n"
           "  fmt) echo '// formatted'; cat \"$3\"; exit 0;;\n"
           "  build) echo 'fake build output'; exit 0;;\n"
@@ -1425,6 +1426,35 @@ private slots:
         QVERIFY(refactor.message().contains(QString("4 directives")));
     }
 
+    void runConfigsPersistAcrossInstances() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        {
+            RunConfigs configs(&settings);
+            QCOMPARE(configs.saveConfig(-1, QStringLiteral("Mine"), QStringLiteral("src/main.ro"),
+                                        QStringLiteral("--flag"), QStringLiteral(""),
+                                        QStringLiteral("A=1\n"), QStringLiteral("i64")),
+                     0);
+            QCOMPARE(configs.activeIndex(), 0);
+            QCOMPARE(configs.saveConfig(0, QStringLiteral("Mine v2"), QString(), QString(), QString(),
+                                        QString(), QString()),
+                     0);
+            QCOMPARE(configs.configAt(0).value("name").toString(), QString("Mine v2"));
+        }
+        {
+            RunConfigs loaded(&settings);
+            QCOMPARE(loaded.configs().size(), 1);
+            QCOMPARE(loaded.configAt(0).value("name").toString(), QString("Mine v2"));
+            QCOMPARE(loaded.activeIndex(), 0);
+            loaded.removeConfig(0);
+            QCOMPARE(loaded.configs().size(), 0);
+            QCOMPARE(loaded.activeIndex(), -1);
+            QCOMPARE(loaded.saveConfig(-1, QString(), QString(), QString(), QString(), QString(),
+                                       QString()),
+                     -1);
+        }
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1689,6 +1719,29 @@ private slots:
         QCOMPARE(runner.status(), QString("failed"));
         QVERIFY(runner.output().contains("does not exist"));
 
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        QVariantMap config;
+        config.insert(QStringLiteral("name"), QStringLiteral("cfg"));
+        config.insert(QStringLiteral("target"), file);
+        config.insert(QStringLiteral("arguments"), QStringLiteral("--port 8080 \"hello world\""));
+        config.insert(QStringLiteral("workingDirectory"), dir.filePath("sub"));
+        config.insert(QStringLiteral("environment"), QStringLiteral("TESTVAR=fromconfig\n"));
+        config.insert(QStringLiteral("mainTypes"), QStringLiteral("i64"));
+        runner.runConfiguration(config);
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains(QString("--main-types i64")));
+        QVERIFY(runner.output().contains(QString("--port 8080 hello world")));
+        QVERIFY(runner.output().contains(QString("TESTVAR:fromconfig")));
+        QVERIFY(runner.output().contains(dir.filePath("sub")));
+
+        QVariantMap badWorkDir = config;
+        badWorkDir.insert(QStringLiteral("workingDirectory"),
+                          dir.filePath("no-such-folder-xyz"));
+        runner.runConfiguration(badWorkDir);
+        QCOMPARE(runner.status(), QString("failed"));
+        QVERIFY(runner.output().contains(QString("working directory")));
+
         if (oldCommand.isNull())
             qunsetenv("ROSTUDIO_ROLANG");
         else
@@ -1711,6 +1764,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
@@ -1732,6 +1787,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1948,6 +2004,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
@@ -1974,6 +2032,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2032,6 +2091,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
@@ -2054,6 +2115,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2087,6 +2149,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
@@ -2109,6 +2173,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2155,6 +2220,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, recoveryDir);
         QVERIFY(backend.openPath(file));
@@ -2178,6 +2245,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2219,6 +2287,8 @@ private slots:
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
         ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
@@ -2240,6 +2310,7 @@ private slots:
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));

@@ -28,6 +28,7 @@
 #include "nativefilepicker.h"
 #endif
 #include "projectsearch.h"
+#include "runconfigs.h"
 #include "recovery.h"
 #include "refactor.h"
 #include "runner.h"
@@ -115,6 +116,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;
+    RunConfigs runConfigs(&settings);
+    engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
 
     theme.setSyntaxTheme(settings.value(QStringLiteral("editor/syntaxTheme"), QStringLiteral("omarchy"))
                              .toString());

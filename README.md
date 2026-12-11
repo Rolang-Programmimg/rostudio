@@ -174,6 +174,11 @@ app = "src/main.ro"
 
 - **F5** runs the project's entry file, or the current file when there is no
   project entry. Dirty named files are saved first.
+- **Run configurations** (command palette: *New/Edit run configuration…*):
+  named setups with target, arguments (quote-aware), working directory,
+  `KEY=VALUE` environment lines, and `--main-types`, persisted across
+  launches. Run the active one with **Ctrl+Shift+R** or from the palette;
+  every configuration also appears there directly.
 - The **Output** panel shows the exact command, stdout, stderr, and the exit
   status. **Shift+F5** stops a running process.
 - **Ctrl+Shift+K** runs `rolang check --json`. Results are merged into the same
@@ -328,6 +333,7 @@ the RoLang repository (`make install`) is enough.
 | `F12` / `Shift+F12` | Go to definition / find references |
 | `Ctrl+Space` | Code completion |
 | `Ctrl+Shift+F` | Search in project |
+| `Ctrl+Shift+R` | Run active configuration |
 | `Ctrl+T` | Go to symbol in workspace |
 | `Ctrl+.` | Code actions |
 | `Ctrl+/` | Toggle comment |
@@ -361,6 +367,8 @@ the RoLang repository (`make install`) is enough.
 - `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
   `build` asynchronously, merges checker diagnostics, and owns the Output
   stream.
+- `src/runconfigs.{h,cpp}` persists named run configurations (target,
+  arguments, working directory, environment, main types) in QSettings.
 - `src/BottomPanel.qml` is the shared Problems/Output/Tests/Tasks/Git tool window.
 - `src/CommandPalette.qml` is the searchable command and quick-open list.
 - `src/FindBar.qml` is the find/replace overlay; the actual search, replacement,

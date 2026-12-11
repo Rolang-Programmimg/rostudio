@@ -73,9 +73,11 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Format the current buffer through `rolang fmt --stdout`, applying it only if
   the document did not change during formatting.
 - `rolang build` for projects and files.
-- Still to add: run configurations (arguments, working directory, environment,
-  `--main-types`), interactive program input, `rolang compile`,
-  format-on-save, and clickable output paths.
+- Named run configurations persisted in settings: target, quote-aware
+  arguments, working directory, `KEY=VALUE` environment, and `--main-types`;
+  runnable from the palette or Ctrl+Shift+R.
+- Still to add: interactive program input, `rolang compile`, format-on-save,
+  and clickable output paths.
 
 ## Step 5 — navigation and editing (core done)
 
