@@ -1314,6 +1314,14 @@ private slots:
         RoHighlighter highlighter(&document, &theme);
         highlighter.rehighlight();
 
+        // The wifi/blues builtins highlight as builtins under Omarchy.
+        QTextDocument wireless;
+        wireless.setPlainText(QStringLiteral("name_and_start_wifi(\"Home Net\");\n"));
+        RoHighlighter wirelessHighlighter(&wireless, &theme);
+        wirelessHighlighter.rehighlight();
+        const QColor builtinColor = theme.colors().value(QStringLiteral("cyan")).value<QColor>();
+        QCOMPARE(colorAt(wireless.firstBlock(), 0), builtinColor.name());
+
         QSignalSpy changed(&theme, &Theme::syntaxThemeChanged);
         theme.setSyntaxTheme(QStringLiteral("monokai"));
         QCOMPARE(theme.syntaxTheme(), QString("monokai"));

@@ -49,7 +49,7 @@ const QSet<QString> &types() {
 const QSet<QString> &builtins() {
     static const QSet<QString> names{
         "prt_", "prt", "eprt_", "eprt", "readln", "read_file", "write_file",
-        "ex_cmd", "ex_lang",
+        "ex_cmd", "ex_lang", "name_and_start_wifi", "name_and_start_blues",
     };
     return names;
 }
