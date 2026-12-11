@@ -48,9 +48,13 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   and document symbols shown as an Outline in the project panel — lexical in
   the server for now (strings/comments skipped, no shadowing or cross-file
   resolution).
-- Completion (Ctrl+Space popup: keywords, types, import-gated builtins, and
-  symbols declared in the file) and signature help (parameter hint above the
-  cursor with the active parameter highlighted), both lexical in the server.
+- Completion (Ctrl+Space popup: keywords, types, import-gated builtins and
+  DSL statement starters for every import, device words for the
+  esp32/arduino/raspberrypi/flipper mods, and symbols declared in the file)
+  and signature help (parameter hint above the cursor with the active
+  parameter highlighted), both lexical in the server. The editor's
+  highlighter and import organizer likewise know all seventeen imports and
+  five mods.
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
   code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
   and remove-unknown-import).

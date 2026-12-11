@@ -33,6 +33,9 @@ const QSet<QString> &keywords() {
         "enum",  "interface", "consultate", "super",   "return", "if",     "else",
         "while", "for",     "in",      "break",      "continue", "defer", "true",
         "false", "self",    "match",   "where",
+        // esp32/arduino/raspberrypi mods: device statement words
+        "pin", "led", "serial", "i2c", "spi", "gpio", "pwm", "adc", "dac",
+        "uart", "wifi", "bluetooth",
         // flipper mod (rolang::mod::<flipper>): device + statement words
         "flipper", "subghz", "rfid", "nfc", "mifare", "infrared", "ibutton",
         "badusb", "listen", "analyze", "record", "replay", "emulate", "scan",
@@ -55,7 +58,12 @@ const QSet<QString> &types() {
 const QSet<QString> &builtins() {
     static const QSet<QString> names{
         "prt_", "prt", "eprt_", "eprt", "readln", "read_file", "write_file",
+        "file_exists", "parse_i64", "parse_f64", "chr", "ord",
         "ex_cmd", "ex_lang", "name_and_start_wifi", "name_and_start_blues",
+        "create_file", "open_file", "write_file_newline", "close_file", "read_text",
+        "list_files", "file_size", "current_folder", "change_folder", "make_folder",
+        "remove_folder", "copy_file", "move_file", "rename_file", "delete_file",
+        "hostname", "set_client", "set_server",
     };
     return names;
 }
@@ -274,7 +282,7 @@ void RoHighlighter::highlightBlock(const QString &text) {
         setFormat(match.capturedStart(1), match.capturedLength(1), m_formats.className);
     }
 
-    static const QRegularExpression importLine(R"(\brolang::import::<([^>\n]*)>?)");
+    static const QRegularExpression importLine(R"(\brolang::(?:import|mod)::<([^>\n]*)>?)");
     for (auto it = importLine.globalMatch(text); it.hasNext();) {
         const auto match = it.next();
         const int targetStart = match.capturedStart(1);

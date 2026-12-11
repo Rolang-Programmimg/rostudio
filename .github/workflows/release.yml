@@ -78,13 +78,13 @@ jobs:
       - name: Build RoStudio and RoLang
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qtPath }}"
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build -j
           cc -std=c11 -O2 -o rolang-bin rolang-src/src/rolang.c -pthread -lm
 
       - name: Deploy the app bundle
         run: |
-          "${{ steps.qt.outputs.qtPath }}/bin/macdeployqt" build/rostudio.app -verbose=1
+          "$QT_ROOT_DIR/bin/macdeployqt" build/rostudio.app -verbose=1
 
       - name: Package the macOS download
         run: |

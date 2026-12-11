@@ -411,7 +411,7 @@ bool Refactor::organizeImports(const QString &path) {
     }
 
     static const QRegularExpression importLine(
-        QStringLiteral("^\\s*rolang::import::<([^>]+)>\\s*(?://.*)?$"));
+        QStringLiteral("^\\s*rolang::(import|mod)::<([^>]+)>\\s*(?://.*)?$"));
     const QStringList lines = text.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
     QStringList kept;
     kept.reserve(lines.size());
@@ -422,7 +422,7 @@ bool Refactor::organizeImports(const QString &path) {
         if (match.hasMatch()) {
             if (insertAt < 0)
                 insertAt = kept.size();
-            const QString module = match.captured(1).trimmed();
+            const QString module = match.captured(1) + QLatin1Char(':') + match.captured(2).trimmed();
             if (!byModule.contains(module))
                 byModule.insert(module, line.trimmed());
             continue;
@@ -449,7 +449,7 @@ bool Refactor::organizeImports(const QString &path) {
         setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
         return false;
     }
-    setMessage(tr("Organized %1 imports in %2.").arg(sorted.size()).arg(QFileInfo(path).fileName()));
+    setMessage(tr("Organized %1 directives in %2.").arg(sorted.size()).arg(QFileInfo(path).fileName()));
     return true;
 }
 
@@ -595,20 +595,28 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
     static const QRegularExpression declaration(
         QStringLiteral("^\\s*(?:let|mut)\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*:?[^=;]*="));
     static const QRegularExpression importLine(
-        QStringLiteral("^\\s*rolang::import::<([^>]+)>\\s*(?://.*)?$"));
+        QStringLiteral("^\\s*rolang::(import|mod)::<([^>]+)>\\s*(?://.*)?$"));
     static const QRegularExpression signature(
         QStringLiteral("^\\s*(?:pub\\s+)?(?:build->|stack->)\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)"));
     static const QMap<QString, QStringList> builtinImports{
         {QStringLiteral("quickprt"), {QStringLiteral("prt_"), QStringLiteral("prt")}},
         {QStringLiteral("errors"), {QStringLiteral("eprt_"), QStringLiteral("eprt")}},
         {QStringLiteral("io"), {QStringLiteral("readln"), QStringLiteral("read_file"),
-                                QStringLiteral("read_text"), QStringLiteral("write_file")}},
+                                QStringLiteral("write_file"), QStringLiteral("file_exists"),
+                                QStringLiteral("parse_i64"), QStringLiteral("parse_f64")}},
         {QStringLiteral("linux"), {QStringLiteral("ex_cmd"), QStringLiteral("ex_cmd_"),
                                    QStringLiteral("ex_lang")}},
-        {QStringLiteral("filesys"), {QStringLiteral("create_file"), QStringLiteral("write_file_newline"),
+        {QStringLiteral("filesys"), {QStringLiteral("create_file"), QStringLiteral("open_file"),
+                                     QStringLiteral("write_file_newline"), QStringLiteral("close_file"),
+                                     QStringLiteral("read_text"), QStringLiteral("list_files"),
                                      QStringLiteral("delete_file"), QStringLiteral("copy_file"),
+                                     QStringLiteral("move_file"), QStringLiteral("rename_file"),
+                                     QStringLiteral("make_folder"), QStringLiteral("remove_folder"),
+                                     QStringLiteral("current_folder"), QStringLiteral("change_folder"),
                                      QStringLiteral("file_exists"), QStringLiteral("file_size"),
                                      QStringLiteral("write_file")}},
+        {QStringLiteral("wifi"), {QStringLiteral("name_and_start_wifi")}},
+        {QStringLiteral("blues"), {QStringLiteral("name_and_start_blues")}},
         {QStringLiteral("socket"), {QStringLiteral("set_client"), QStringLiteral("set_server"),
                                     QStringLiteral("hostname")}},
     };
@@ -641,7 +649,7 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
             }
 
             if (const auto match = importLine.match(line); match.hasMatch()) {
-                const QString module = match.captured(1).trimmed();
+                const QString module = match.captured(2).trimmed();
                 QStringList symbols;
                 if (builtinImports.contains(module)) {
                     symbols = builtinImports.value(module);
@@ -666,8 +674,8 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
                     }
                 }
                 if (!symbols.isEmpty() && !used)
-                    report(tr("Unused import '%1'.").arg(module), i, match.capturedStart(1),
-                           match.capturedEnd(1));
+                    report(tr("Unused import '%1'.").arg(module), i, match.capturedStart(2),
+                           match.capturedEnd(2));
             }
 
             if (const auto match = signature.match(line); match.hasMatch()) {

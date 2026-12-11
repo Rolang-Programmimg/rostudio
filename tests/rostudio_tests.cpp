@@ -1234,7 +1234,7 @@ private slots:
         // Organize imports: sorted, deduplicated.
         QVERIFY(refactor.organizeImports(mainFile));
         QVERIFY(backend.text().startsWith(QString("rolang::import::<io>\nrolang::import::<quickprt>\n")));
-        QVERIFY(refactor.message().contains(QString("2 imports")));
+        QVERIFY(refactor.message().contains(QString("2 directives")));
         QVERIFY(!refactor.organizeImports(mainFile));
         QVERIFY(refactor.message().contains(QString("already organized")));
 
@@ -1322,6 +1322,14 @@ private slots:
         const QColor builtinColor = theme.colors().value(QStringLiteral("cyan")).value<QColor>();
         QCOMPARE(colorAt(wireless.firstBlock(), 0), builtinColor.name());
 
+        QTextDocument modDoc;
+        modDoc.setPlainText(QStringLiteral("rolang::mod::<esp32>\ncreate_file \"x\";\n"));
+        RoHighlighter modHighlighter(&modDoc, &theme);
+        modHighlighter.rehighlight();
+        const QColor importColor = theme.colors().value(QStringLiteral("magenta")).value<QColor>();
+        QCOMPARE(colorAt(modDoc.firstBlock(), 0), importColor.name());
+        QCOMPARE(colorAt(modDoc.findBlockByNumber(1), 0), builtinColor.name());
+
         QSignalSpy changed(&theme, &Theme::syntaxThemeChanged);
         theme.setSyntaxTheme(QStringLiteral("monokai"));
         QCOMPARE(theme.syntaxTheme(), QString("monokai"));
@@ -1379,6 +1387,32 @@ private slots:
                                    true, false, true),
                  3);
         QVERIFY(backend.text().contains(QString("let sum = 40;")));
+    }
+
+    void refactorOrganizesModsAndImports() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("mods.ro");
+        QVERIFY(write(file,
+                      "rolang::mod::<flipper>\n"
+                      "rolang::import::<quickprt>\n"
+                      "rolang::mod::<arduino>\n"
+                      "rolang::import::<io>\n"
+                      "rolang::import::<io>\n"
+                      "rolang::mod::<flipper>\n"
+                      "let x := 1;\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(backend.openPath(file));
+        Refactor refactor(&backend, &workspace);
+
+        QVERIFY(refactor.organizeImports(file));
+        QCOMPARE(backend.text(), QString("rolang::import::<io>\n"
+                                         "rolang::import::<quickprt>\n"
+                                         "rolang::mod::<arduino>\n"
+                                         "rolang::mod::<flipper>\n"
+                                         "let x := 1;\n"));
+        QVERIFY(refactor.message().contains(QString("4 directives")));
     }
 
     void lspStreamsDiagnosticsAndHover() {
