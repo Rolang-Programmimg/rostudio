@@ -93,7 +93,7 @@ jobs:
           mkdir -p "$stage"
           cp -R build/rostudio.app "$stage/"
           cp rolang-bin "$stage/rolang"
-          ditto -c -k --keep_parent "$stage" "rostudio-$version-macos-arm64.zip"
+          ditto -c -k --keepParent "$stage" "rostudio-$version-macos-arm64.zip"
 
       - name: Upload the macOS download
         uses: actions/upload-artifact@v4
