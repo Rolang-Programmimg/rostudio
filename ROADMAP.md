@@ -87,9 +87,12 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   buffers and closed files, and validates names.
 - Test runner: discovers RoLang test files, runs them one at a time with a
   timeout, shows pass/fail and output, and jumps to the parsed failing line.
-- Still to add: extract function/variable, inline, safe delete, quick fixes from
-  the checker, unused-symbol inspections, import organizer, and semantic rename
-  through the language server.
+- Extract variable from a selection, inline variable, safe delete for
+  unreferenced declarations, an import organizer (sort/dedupe), and
+  unused-variable inspections reported in the Problems panel.
+- Still to add: extract function, quick fixes from the checker, broader
+  inspections (parameters, unused imports), and semantic rename through the
+  language server.
 
 ## Step 8 — project and VCS tooling (core done)
 

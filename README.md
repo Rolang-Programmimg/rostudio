@@ -12,7 +12,9 @@ hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
 output panel. **Step 5** was navigation and editing. **Step 6** was the
 debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
 output. **Step 7** was refactoring and tests: project-wide rename and a test
-runner that shows pass/fail and jumps to a failing line. **Step 8** was project
+runner that shows pass/fail and jumps to a failing line, now joined by extract
+variable, inline variable, safe delete, an import organizer, and unused-variable
+inspections in the Problems panel. **Step 8** was project
 and version-control tooling: a Git status/diff/stage/commit panel and manifest
 metadata. **Step 9** was shipping: agent-driveable CLI commands with JSON,
 external-change detection, large-file guard rails, crash recovery with autosave
@@ -260,6 +262,9 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+F` / `Ctrl+H` | Find / replace |
 | `Ctrl+G` | Go to line |
 | `Shift+F6` | Rename symbol across the project |
+| `Ctrl+Alt+V` | Extract variable from the selection |
+| `Ctrl+Alt+N` | Inline variable |
+| `Ctrl+Alt+O` | Organize imports |
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
@@ -300,7 +305,9 @@ the RoLang repository (`make install`) is enough.
 - `src/debugmodels.{h,cpp}` and `src/DebugPanel.qml` are the debugger tool
   window.
 - `src/refactor.{h,cpp}` renames symbols lexically across the project, updating
-  open documents through `Backend` and closed files through `QSaveFile`.
+  open documents through `Backend` and closed files through `QSaveFile`; it
+  also organizes imports, inlines variables, safely deletes unreferenced
+  declarations, and emits unused-variable inspection diagnostics.
 - `src/testrunner.{h,cpp}` discovers RoLang test files, runs them one at a time,
   and parses failure locations for jump-to-line.
 - `src/gitclient.{h,cpp}` queues `git status`, diff, add, restore, and commit
@@ -332,9 +339,9 @@ the RoLang repository (`make install`) is enough.
 Step 9 still needs the release workflow around publishing the tarball and
 package. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
-still needs extract
-function/variable, inline, safe delete, quick fixes from the checker,
-unused-symbol inspections, and an import organizer. Step 6
+still needs extract function, quick fixes from the checker, broader inspections
+(parameters, unused imports), and semantic rename through the language server.
+Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs project-wide search, regex search,

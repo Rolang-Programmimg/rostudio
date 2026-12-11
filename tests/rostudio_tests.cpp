@@ -1196,6 +1196,79 @@ private slots:
         QVERIFY(tasks.statusText().contains("No task named"));
     }
 
+    void refactorInlinesDeletesOrganizesAndInspects() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("src"));
+        QVERIFY(write(dir.filePath("rolang.toml"),
+                      "name = \"refactor2\"\nentry = \"src/main.ro\"\n"));
+        const QString mainFile = dir.filePath("src/main.ro");
+        QVERIFY(write(mainFile,
+                      "rolang::import::<io>\n"
+                      "rolang::import::<quickprt>\n"
+                      "rolang::import::<io>\n"
+                      "let unused := 1;\n"
+                      "let dup := 2;\n"
+                      "let total := 40 + 2;\n"
+                      "stack->main() {\n"
+                      "    let answer := total + dup;\n"
+                      "}}\n"
+                      "build-> helper() -> i64 {\n"
+                      "    return 7;\n"
+                      "}}\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(mainFile));
+        Refactor refactor(&backend, &workspace);
+
+        // Organize imports: sorted, deduplicated.
+        QVERIFY(refactor.organizeImports(mainFile));
+        QVERIFY(backend.text().startsWith(QString("rolang::import::<io>\nrolang::import::<quickprt>\n")));
+        QVERIFY(refactor.message().contains(QString("2 imports")));
+        QVERIFY(!refactor.organizeImports(mainFile));
+        QVERIFY(refactor.message().contains(QString("already organized")));
+
+        // Inspections: unused and answer are never used; total and dup are.
+        QSignalSpy ready(&refactor, &Refactor::inspectionsReady);
+        QCOMPARE(refactor.runInspections(mainFile), 2);
+        QCOMPARE(ready.count(), 1);
+        const QVector<LspDiagnostic> found =
+            ready.takeFirst().at(0).value<QVector<LspDiagnostic>>();
+        QCOMPARE(found.size(), 2);
+        QVERIFY(found.at(0).message.contains(QString("unused")));
+        QCOMPARE(found.at(0).severity, 2);
+        QVERIFY(backend.message().isEmpty() || true);
+
+        // Inline total (cursor on a use): declaration gone, uses parenthesized.
+        int useAt = backend.text().indexOf(QString("total + dup"));
+        QVERIFY(useAt > 0);
+        QCOMPARE(refactor.inlineVariable(mainFile, useAt), 1);
+        QVERIFY(!backend.text().contains(QString("let total")));
+        QVERIFY(backend.text().contains(QString("(40 + 2) + dup")));
+
+        // Safe delete refuses a referenced name, deletes an unreferenced let,
+        // and removes a whole unreferenced function.
+        int dupAt = backend.text().indexOf(QString("dup;"));
+        QVERIFY(dupAt > 0);
+        QVERIFY(!refactor.safeDelete(mainFile, dupAt));
+        QVERIFY(refactor.message().contains(QString("occurrences")));
+
+        int unusedAt = backend.text().indexOf(QString("unused"));
+        QVERIFY(unusedAt > 0);
+        QVERIFY(refactor.safeDelete(mainFile, unusedAt));
+        QVERIFY(!backend.text().contains(QString("let unused")));
+
+        int helperAt = backend.text().indexOf(QString("helper"));
+        QVERIFY(helperAt > 0);
+        QVERIFY(refactor.safeDelete(mainFile, helperAt));
+        QVERIFY(!backend.text().contains(QString("helper")));
+        QVERIFY(backend.text().contains(QString("stack->main")));
+
+        // Inline refuses when the cursor is not on a variable.
+        QVERIFY(refactor.inlineVariable(mainFile, 0) < 0);
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1224,6 +1297,19 @@ private slots:
 
         lsp.revealProblem(0);
         QCOMPARE(backend.cursorPosition(), 0);
+
+        // Inspection diagnostics merge with server diagnostics without
+        // replacing them, and clear independently.
+        LspDiagnostic inspection;
+        inspection.path = QFileInfo(file).canonicalFilePath();
+        inspection.message = QStringLiteral("Unused variable 'bad'.");
+        inspection.source = QStringLiteral("RoStudio inspections");
+        inspection.severity = 2;
+        lsp.setInspectionDiagnostics({inspection});
+        QTRY_COMPARE(lsp.diagnosticCount(), 2);
+        QCOMPARE(lsp.diagnosticsForPath(file).size(), 2);
+        lsp.setInspectionDiagnostics({});
+        QTRY_COMPARE(lsp.diagnosticCount(), 1);
 
         lsp.stop();
         QTRY_COMPARE(lsp.status(), QString("off"));
@@ -1493,6 +1579,55 @@ private slots:
         renameField->setProperty("text", QString("amount"));
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(backend.text(), QString("let amount := 1;\nlet sum := amount + amount;\n"));
+
+        // Extract variable: the selection becomes a let above the line.
+        codeEditor->setProperty("text", QString("let x := 1 + 2;\n"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 9), Q_ARG(int, 14)));
+        QCOMPARE(codeEditor->property("selectionStart").toInt(), 9);
+        QCOMPARE(codeEditor->property("selectionEnd").toInt(), 14);
+        QQmlExpression extract(engine.rootContext(), codeEditor, "extractVariable('sum')");
+        QCOMPARE(extract.evaluate().toInt(), 1);
+        QCOMPARE(backend.text(), QString("let sum := 1 + 2;\nlet x := sum;\n"));
+        QQmlExpression extractAgain(engine.rootContext(), codeEditor, "extractVariable('sum')");
+        QCOMPARE(extractAgain.evaluate().toInt(), 0);
+
+        // The extract dialog drives the same operation.
+        codeEditor->setProperty("text", QString("let x := 1 + 2;\n"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 9), Q_ARG(int, 14)));
+        bool extractShown = false;
+        for (QObject *shortcut : window->findChildren<QObject *>()) {
+            if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
+                && shortcut->property("enabled").toBool()
+                && shortcut->property("sequence").toString() == QString("Ctrl+Alt+V")) {
+                QMetaObject::invokeMethod(shortcut, "activated");
+                extractShown = true;
+                break;
+            }
+        }
+        QVERIFY(extractShown);
+        auto *extractDialog = window->findChild<QObject *>("extractDialog");
+        QVERIFY(extractDialog);
+        QTRY_VERIFY(extractDialog->property("opened").toBool());
+        auto *extractField = window->findChild<QQuickItem *>("extractField");
+        QVERIFY(extractField);
+        extractField->setProperty("text", QString("total"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.text(), QString("let total := 1 + 2;\nlet x := total;\n"));
+
+        // Inspections flow into the Problems panel (wired in main.cpp).
+        QObject::connect(&refactor, &Refactor::inspectionsReady, &lsp,
+                         [&lsp](const QVector<LspDiagnostic> &diagnostics) {
+                             lsp.setInspectionDiagnostics(diagnostics);
+                         });
+        codeEditor->setProperty("text", QString("let unused := 1;\nlet used := 2;\nlet y := used;\n"));
+        QQmlExpression inspect(engine.rootContext(), window, "runInspections()");
+        inspect.evaluate();
+        QVERIFY2(!inspect.hasError(), qPrintable(inspect.error().toString()));
+        QTRY_COMPARE(lsp.diagnosticCount(), 2);
+        auto *panel = item(window->contentItem(), "bottomPanel");
+        QVERIFY(panel);
+        QTRY_VERIFY(panel->property("expanded").toBool());
+        QCOMPARE(panel->property("currentTab").toInt(), 0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

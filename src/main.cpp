@@ -75,6 +75,10 @@ int main(int argc, char *argv[]) {
                      [&lsp](const QVector<LspDiagnostic> &diagnostics) {
                          lsp.setCheckerDiagnostics(diagnostics);
                      });
+    QObject::connect(&refactor, &Refactor::inspectionsReady, &lsp,
+                     [&lsp](const QVector<LspDiagnostic> &diagnostics) {
+                         lsp.setInspectionDiagnostics(diagnostics);
+                     });
 
     auto refreshDiagnostics = [&lsp, &backend, &highlighter] {
         highlighter.setDiagnostics(lsp.diagnosticsForPath(backend.filePath()));

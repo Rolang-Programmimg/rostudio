@@ -166,6 +166,11 @@ void LspClient::setCheckerDiagnostics(const QVector<LspDiagnostic> &diagnostics)
     rebuildDiagnostics();
 }
 
+void LspClient::setInspectionDiagnostics(const QVector<LspDiagnostic> &diagnostics) {
+    m_inspectionDiagnostics = diagnostics;
+    rebuildDiagnostics();
+}
+
 void LspClient::start() {
     if (isRunning())
         return;
@@ -468,6 +473,7 @@ void LspClient::rebuildDiagnostics() {
     for (const QVector<LspDiagnostic> &diagnostics : m_byPath)
         m_diagnostics += diagnostics;
     m_diagnostics += m_checkerDiagnostics;
+    m_diagnostics += m_inspectionDiagnostics;
     std::sort(m_diagnostics.begin(), m_diagnostics.end(),
               [](const LspDiagnostic &left, const LspDiagnostic &right) {
                   if (left.path != right.path)
@@ -490,11 +496,14 @@ void LspClient::rebuildDiagnostics() {
 
 void LspClient::clearDiagnosticsFor(const QString &path) {
     bool changed = m_byPath.remove(path) > 0;
-    const int before = m_checkerDiagnostics.size();
+    const int before = m_checkerDiagnostics.size() + m_inspectionDiagnostics.size();
     m_checkerDiagnostics.removeIf([&path](const LspDiagnostic &diagnostic) {
         return diagnostic.path == path;
     });
-    changed = changed || m_checkerDiagnostics.size() != before;
+    m_inspectionDiagnostics.removeIf([&path](const LspDiagnostic &diagnostic) {
+        return diagnostic.path == path;
+    });
+    changed = changed || m_checkerDiagnostics.size() + m_inspectionDiagnostics.size() != before;
     if (changed)
         rebuildDiagnostics();
 }

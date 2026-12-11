@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -52,7 +53,7 @@ bool readFile(const QString &path, QString *text) {
 // and string/character literals. Returns the rewritten text; occurrences is
 // the number of replacements.
 QString renameInText(const QString &source, const QString &oldName, const QString &newName,
-                     int *occurrences) {
+                     int *occurrences, qsizetype from = 0) {
     QString result;
     result.reserve(source.size());
     const qsizetype size = source.size();
@@ -104,7 +105,7 @@ QString renameInText(const QString &source, const QString &oldName, const QStrin
             while (i < size && isWordCharacter(source.at(i)))
                 ++i;
             const QString word = source.mid(start, i - start);
-            if (word == oldName) {
+            if (word == oldName && start >= from) {
                 result += newName;
                 ++*occurrences;
             } else {
@@ -118,6 +119,78 @@ QString renameInText(const QString &source, const QString &oldName, const QStrin
     return result;
 }
 
+int countOccurrences(const QString &source, const QString &word) {
+    int count = 0;
+    renameInText(source, word, word, &count);
+    return count;
+}
+
+bool isWholeWordAt(const QString &text, qsizetype start, const QString &word) {
+    if (start < 0 || start + word.size() > text.size())
+        return false;
+    if (text.mid(start, word.size()) != word)
+        return false;
+    if (start > 0 && isWordCharacter(text.at(start - 1)))
+        return false;
+    const qsizetype after = start + word.size();
+    return after >= text.size() || !isWordCharacter(text.at(after));
+}
+
+// Finds the end (just past the matching close) of a `{...}` block starting at
+// or after `from`. Returns -1 when the braces never balance.
+qsizetype matchingBraceEnd(const QString &source, qsizetype from) {
+    qsizetype i = from;
+    const qsizetype size = source.size();
+    int depth = 0;
+    bool opened = false;
+    while (i < size) {
+        const QChar character = source.at(i);
+        if (character == QLatin1Char('/') && i + 1 < size && source.at(i + 1) == QLatin1Char('/')) {
+            const qsizetype end = source.indexOf(QLatin1Char('\n'), i);
+            i = end < 0 ? size : end;
+            continue;
+        }
+        if (character == QLatin1Char('/') && i + 1 < size && source.at(i + 1) == QLatin1Char('*')) {
+            const qsizetype end = source.indexOf(QStringLiteral("*/"), i + 2);
+            i = end < 0 ? size : end + 2;
+            continue;
+        }
+        if (character == QLatin1Char('"') || character == QLatin1Char('\'')) {
+            const QChar quote = character;
+            ++i;
+            while (i < size) {
+                if (source.at(i) == QLatin1Char('\\')) {
+                    i += 2;
+                    continue;
+                }
+                if (source.at(i) == quote || source.at(i) == QLatin1Char('\n')) {
+                    ++i;
+                    break;
+                }
+                ++i;
+            }
+            continue;
+        }
+        if (character == QLatin1Char('{')) {
+            ++depth;
+            opened = true;
+        } else if (character == QLatin1Char('}')) {
+            --depth;
+            if (opened && depth == 0) {
+                // RoLang closes blocks with `}}`: consume the paired brace.
+                qsizetype end = i + 1;
+                while (end < size && source.at(end) == QLatin1Char('}'))
+                    ++end;
+                return end;
+            }
+            if (depth < 0)
+                return -1;
+        }
+        ++i;
+    }
+    return -1;
+}
+
 QString canonicalOrAbsolute(const QString &path) {
     const QFileInfo info(path);
     const QString canonical = info.canonicalFilePath();
@@ -127,7 +200,9 @@ QString canonicalOrAbsolute(const QString &path) {
 } // namespace
 
 Refactor::Refactor(Backend *backend, Workspace *workspace, QObject *parent)
-    : QObject(parent), m_backend(backend), m_workspace(workspace) {}
+    : QObject(parent), m_backend(backend), m_workspace(workspace) {
+    qRegisterMetaType<QVector<LspDiagnostic>>("QVector<LspDiagnostic>");
+}
 
 QString Refactor::symbolAt(const QString &path, int position) const {
     QString text;
@@ -242,6 +317,279 @@ int Refactor::renameSymbol(const QString &path, int position, const QString &new
         setMessage(tr("Renamed %1 occurrences in %2 files.").arg(occurrences).arg(changedFiles));
     }
     return occurrences;
+}
+
+bool Refactor::sourceText(const QString &path, QString *text) const {
+    if (m_backend && m_backend->indexOfPath(path) >= 0) {
+        *text = m_backend->textAtPath(path);
+        return true;
+    }
+    return readFile(path, text);
+}
+
+bool Refactor::writeSource(const QString &path, const QString &text) {
+    if (m_backend && m_backend->indexOfPath(path) >= 0)
+        return m_backend->replaceTextAtPath(path, text);
+    const QByteArray bytes = text.toUtf8();
+    QSaveFile output(path);
+    if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size()
+        || !output.commit())
+        return false;
+    return true;
+}
+
+QStringList Refactor::projectRoFiles(const QString &fallbackPath) const {
+    QStringList files;
+    QSet<QString> seen;
+    auto add = [&](const QString &filePath) {
+        const QFileInfo info(filePath);
+        if (!info.exists() || !info.isFile() || info.suffix() != QLatin1String("ro"))
+            return;
+        const QString key = canonicalOrAbsolute(filePath);
+        if (seen.contains(key))
+            return;
+        seen.insert(key);
+        files.append(key);
+    };
+    if (m_workspace && m_workspace->hasFolder()) {
+        for (const QVariant &entry : m_workspace->projectFiles())
+            add(entry.toMap().value(QStringLiteral("path")).toString());
+    }
+    add(fallbackPath);
+    return files;
+}
+
+bool Refactor::organizeImports(const QString &path) {
+    QString text;
+    if (!sourceText(path, &text)) {
+        setMessage(tr("Could not read %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+
+    static const QRegularExpression importLine(
+        QStringLiteral("^\\s*rolang::import::<([^>]+)>\\s*(?://.*)?$"));
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    QStringList kept;
+    kept.reserve(lines.size());
+    QMap<QString, QString> byModule; // module -> first line seen
+    int insertAt = -1;
+    for (const QString &line : lines) {
+        const auto match = importLine.match(line);
+        if (match.hasMatch()) {
+            if (insertAt < 0)
+                insertAt = kept.size();
+            const QString module = match.captured(1).trimmed();
+            if (!byModule.contains(module))
+                byModule.insert(module, line.trimmed());
+            continue;
+        }
+        kept.append(line);
+    }
+    if (insertAt < 0) {
+        setMessage(tr("No imports to organize in %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+
+    QStringList sorted;
+    for (auto it = byModule.constBegin(); it != byModule.constEnd(); ++it)
+        sorted.append(it.value());
+    QStringList result = kept;
+    for (int i = 0; i < sorted.size(); ++i)
+        result.insert(insertAt + i, sorted.at(i));
+    const QString updated = result.join(QLatin1Char('\n'));
+    if (updated == text) {
+        setMessage(tr("Imports in %1 are already organized.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    if (!writeSource(path, updated)) {
+        setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    setMessage(tr("Organized %1 imports in %2.").arg(sorted.size()).arg(QFileInfo(path).fileName()));
+    return true;
+}
+
+int Refactor::inlineVariable(const QString &path, int position) {
+    const QString name = symbolAt(path, position);
+    if (name.isEmpty() || isKeyword(name)) {
+        setMessage(tr("Place the cursor on a variable to inline."));
+        return -1;
+    }
+    QString text;
+    if (!sourceText(path, &text)) {
+        setMessage(tr("Could not read %1.").arg(QFileInfo(path).fileName()));
+        return -1;
+    }
+
+    const QRegularExpression declaration(
+        QStringLiteral("^\\s*(?:let|mut)\\s+(?:mut\\s+)?") + QRegularExpression::escape(name)
+        + QStringLiteral("\\s*:?[^=;]*=\\s*(.+?);\\s*$"),
+        QRegularExpression::MultilineOption);
+    const auto match = declaration.match(text);
+    if (!match.hasMatch()) {
+        setMessage(tr("%1 is not a variable with a simple initializer.").arg(name));
+        return -1;
+    }
+
+    const QString initializer = match.captured(1).trimmed();
+    int selfCount = 0;
+    renameInText(initializer, name, name, &selfCount);
+    if (selfCount > 0) {
+        setMessage(tr("Cannot inline %1: its initializer mentions itself.").arg(name));
+        return -1;
+    }
+
+    int replacements = 0;
+    const QString replaced = renameInText(text, name, QLatin1Char('(') + initializer + QLatin1Char(')'),
+                                          &replacements, match.capturedEnd(0));
+    // Remove the whole declaration line (including its newline).
+    const qsizetype lineStart =
+        text.lastIndexOf(QLatin1Char('\n'), match.capturedStart(0) - 1) + 1;
+    qsizetype lineEnd = match.capturedEnd(0);
+    if (lineEnd < text.size() && text.at(lineEnd) == QLatin1Char('\n'))
+        ++lineEnd;
+    const QString updated = replaced.left(lineStart) + replaced.mid(lineEnd);
+
+    if (!writeSource(path, updated)) {
+        setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+        return -1;
+    }
+    setMessage(tr("Inlined %1 and removed its declaration.").arg(name));
+    return replacements;
+}
+
+bool Refactor::safeDelete(const QString &path, int position) {
+    const QString name = symbolAt(path, position);
+    if (name.isEmpty() || isKeyword(name)) {
+        setMessage(tr("Place the cursor on a declaration to delete it safely."));
+        return false;
+    }
+
+    int total = 0;
+    for (const QString &file : projectRoFiles(path)) {
+        QString text;
+        if (sourceText(file, &text))
+            total += countOccurrences(text, name);
+    }
+    if (total != 1) {
+        setMessage(tr("Cannot safely delete %1: %2 occurrences found.").arg(name).arg(total));
+        return false;
+    }
+
+    QString text;
+    if (!sourceText(path, &text)) {
+        setMessage(tr("Could not read %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    int removeStart = -1;
+    int removeEndLine = -1;
+    bool blockDeclaration = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &line = lines.at(i);
+        const qsizetype wordAt = line.indexOf(name);
+        if (wordAt >= 0 && isWholeWordAt(line, wordAt, name)) {
+            const QRegularExpression letLine(
+                QStringLiteral("^\\s*(?:pub\\s+)?(?:let|mut)\\s+(?:mut\\s+)?")
+                + QRegularExpression::escape(name) + QStringLiteral("\\b"));
+            const QRegularExpression functionLine(
+                QStringLiteral("(?:build->|stack->)\\s*") + QRegularExpression::escape(name)
+                + QStringLiteral("\\s*\\("));
+            const QRegularExpression typeLine(
+                QStringLiteral("^\\s*(?:pub\\s+)?(?:class|enum|interface)\\s+")
+                + QRegularExpression::escape(name) + QStringLiteral("\\b"));
+            if (letLine.match(line).hasMatch()) {
+                removeStart = i;
+                removeEndLine = i;
+            } else if (functionLine.match(line).hasMatch() || typeLine.match(line).hasMatch()) {
+                removeStart = i;
+                blockDeclaration = true;
+            }
+            if (removeStart >= 0)
+                break;
+        }
+    }
+    if (removeStart < 0) {
+        setMessage(tr("%1 is not a deletable declaration here.").arg(name));
+        return false;
+    }
+
+    qsizetype start = 0;
+    for (int i = 0; i < removeStart; ++i)
+        start += lines.at(i).size() + 1;
+
+    qsizetype end = 0;
+    if (blockDeclaration) {
+        const qsizetype braceEnd = matchingBraceEnd(text, start);
+        if (braceEnd > 0) {
+            end = braceEnd;
+            if (end < text.size() && text.at(end) == QLatin1Char('\n'))
+                ++end;
+        }
+    }
+    if (end == 0) {
+        end = start;
+        for (int i = removeStart; i <= removeEndLine; ++i)
+            end += lines.at(i).size() + (i + 1 < lines.size() ? 1 : 0);
+    }
+
+    if (!writeSource(path, text.left(start) + text.mid(end))) {
+        setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    setMessage(tr("Deleted %1.").arg(name));
+    return true;
+}
+
+QVector<LspDiagnostic> Refactor::inspectionDiagnostics() const {
+    return inspectFiles(projectRoFiles(QString()));
+}
+
+QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
+    QVector<LspDiagnostic> diagnostics;
+    static const QRegularExpression declaration(
+        QStringLiteral("^\\s*(?:let|mut)\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*:?[^=;]*="));
+    for (const QString &file : files) {
+        QString text;
+        if (!sourceText(file, &text))
+            continue;
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size(); ++i) {
+            const auto match = declaration.match(lines.at(i));
+            if (!match.hasMatch())
+                continue;
+            const QString name = match.captured(1);
+            if (name.startsWith(QLatin1Char('_')))
+                continue;
+            if (countOccurrences(text, name) != 1)
+                continue;
+            LspDiagnostic diagnostic;
+            diagnostic.path = canonicalOrAbsolute(file);
+            diagnostic.message = tr("Unused variable '%1'.").arg(name);
+            diagnostic.source = QStringLiteral("RoStudio inspections");
+            diagnostic.severity = 2;
+            diagnostic.startLine = i;
+            diagnostic.endLine = i;
+            diagnostic.startCharacter = match.capturedStart(1);
+            diagnostic.endCharacter = match.capturedEnd(1);
+            diagnostics.append(diagnostic);
+        }
+    }
+    return diagnostics;
+}
+
+int Refactor::runInspections(const QString &path) {
+    const QStringList files = projectRoFiles(path);
+    if (files.isEmpty()) {
+        setMessage(tr("No RoLang files to inspect."));
+        emit inspectionsReady({});
+        return -1;
+    }
+    const QVector<LspDiagnostic> result = inspectFiles(files);
+    emit inspectionsReady(result);
+    setMessage(tr("%Ln unused variables found", "", result.size()));
+    return result.size();
 }
 
 void Refactor::setMessage(const QString &message) {

@@ -145,6 +145,37 @@ Item {
         return editor.text.substring(start, end);
     }
 
+    // Extracts the selected single-line expression into a `let` above the
+    // current line and replaces the selection with the new name.
+    function extractVariable(newName) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName))
+            return 0;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        if (start === end)
+            return 0;
+        const expression = editor.text.substring(start, end);
+        if (expression.indexOf("\n") >= 0 || expression.trim().length === 0)
+            return 0;
+
+        const lineStart = editor.text.lastIndexOf("\n", start - 1) + 1;
+        let lineEnd = editor.text.indexOf("\n", lineStart);
+        if (lineEnd < 0)
+            lineEnd = editor.text.length;
+        const lineText = editor.text.substring(lineStart, lineEnd);
+        const indentMatch = lineText.match(/^\s*/);
+        const indent = indentMatch ? indentMatch[0] : "";
+        const declaration = indent + "let " + newName + " := " + expression.trim() + ";\n";
+
+        editor.remove(start, end);
+        editor.insert(start, newName);
+        editor.insert(lineStart, declaration);
+        editor.cursorPosition =
+            lineStart + declaration.length + (start - lineStart) + newName.length;
+        editor.forceActiveFocus();
+        return 1;
+    }
+
     function goToLine(line) {
         goToLocation(line, 1);
     }

@@ -40,6 +40,7 @@ public:
     QAbstractItemModel *problems() const;
     QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
     void setCheckerDiagnostics(const QVector<LspDiagnostic> &diagnostics);
+    void setInspectionDiagnostics(const QVector<LspDiagnostic> &diagnostics);
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -87,6 +88,7 @@ private:
     QVector<LspDiagnostic> m_diagnostics;
     QHash<QString, QVector<LspDiagnostic>> m_byPath;
     QVector<LspDiagnostic> m_checkerDiagnostics;
+    QVector<LspDiagnostic> m_inspectionDiagnostics;
     QHash<QString, DocumentState> m_documents;
     QByteArray m_input;
     QString m_program;
