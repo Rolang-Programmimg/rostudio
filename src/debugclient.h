@@ -29,6 +29,7 @@ class DebugClient : public QObject {
     Q_PROPERTY(QString target READ target NOTIFY statusChanged)
     Q_PROPERTY(QString currentFile READ currentFile NOTIFY currentChanged)
     Q_PROPERTY(int currentLine READ currentLine NOTIFY currentChanged)
+    Q_PROPERTY(QString currentCondition READ currentCondition NOTIFY currentChanged)
     Q_PROPERTY(QString output READ output NOTIFY outputChanged)
     Q_PROPERTY(int breakpointCount READ breakpointCount NOTIFY breakpointsChanged)
     Q_PROPERTY(QAbstractItemModel *stack READ stack CONSTANT)
@@ -50,6 +51,7 @@ public:
     QString target() const { return m_target; }
     QString currentFile() const { return m_currentFile; }
     int currentLine() const { return m_currentLine; }
+    QString currentCondition() const { return m_currentCondition; }
     QString output() const { return m_output; }
     int breakpointCount() const;
     QAbstractItemModel *stack() const { return m_stackModel; }
@@ -67,6 +69,11 @@ public:
     Q_INVOKABLE void stepOut();
     Q_INVOKABLE void toggleBreakpoint(const QString &path, int line);
     Q_INVOKABLE QVariantList breakpointLines(const QString &path) const;
+    Q_INVOKABLE bool hasBreakpoint(const QString &path, int line) const;
+    Q_INVOKABLE QString breakpointCondition(const QString &path, int line) const;
+    Q_INVOKABLE QVariantList breakpointConditions(const QString &path) const;
+    Q_INVOKABLE void setBreakpointCondition(const QString &path, int line, const QString &condition);
+    Q_INVOKABLE void runToCursor(const QString &path, int line);
     Q_INVOKABLE void addWatch(const QString &expression);
     Q_INVOKABLE void removeWatch(int index);
     Q_INVOKABLE void evaluate(const QString &expression);
@@ -103,12 +110,13 @@ private:
     DebugVariablesModel *m_variablesModel = nullptr;
     QVector<DebugFrameInfo> m_stack;
     QVector<DebugVariableInfo> m_variables;
-    QHash<QString, QSet<int>> m_breakpoints;
+    QHash<QString, QMap<int, QString>> m_breakpoints;
     QByteArray m_stderrBuffer;
     QString m_status = "idle";
     QString m_error;
     QString m_target;
     QString m_currentFile;
+    QString m_currentCondition;
     QString m_output;
     int m_currentLine = 0;
     int m_exitCode = 0;

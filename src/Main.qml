@@ -84,6 +84,8 @@ ApplicationWindow {
         { title: qsTr("Safe delete"), action: "safeDelete" },
         { title: qsTr("Run inspections"), action: "inspections" },
         { title: qsTr("Go to definition"), subtitle: "F12", action: "definition" },
+        { title: qsTr("Edit breakpoint condition"), subtitle: "Ctrl+Alt+B", action: "breakpointCondition" },
+        { title: qsTr("Run to cursor"), subtitle: "Ctrl+Alt+R", action: "runToCursor" },
         { title: qsTr("Find references"), subtitle: "Shift+F12", action: "references" },
         { title: qsTr("Code completion"), subtitle: "Ctrl+Space", action: "completion" },
         { title: qsTr("Go to symbol in workspace"), subtitle: "Ctrl+T", action: "workspaceSymbols" },
@@ -500,6 +502,43 @@ ApplicationWindow {
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
+        editor.breakpointConditions = backend.filePath.length > 0
+                                      ? debug.breakpointConditions(backend.filePath) : [];
+    }
+
+    property int breakpointLine: 0
+
+    function openBreakpointCondition(line) {
+        if (!backend.hasFile)
+            return;
+        win.breakpointLine = line > 0 ? line : editor.cursorLine;
+        breakpointField.text = debug.breakpointCondition(backend.filePath, win.breakpointLine);
+        breakpointDialog.open();
+    }
+
+    function applyBreakpointCondition() {
+        debug.setBreakpointCondition(backend.filePath, win.breakpointLine,
+                                     breakpointField.text.trim());
+        win.refreshBreakpoints();
+        breakpointDialog.close();
+        editor.forceActiveFocus();
+    }
+
+    function removeBreakpointFromDialog() {
+        if (debug.hasBreakpoint(backend.filePath, win.breakpointLine))
+            debug.toggleBreakpoint(backend.filePath, win.breakpointLine);
+        win.refreshBreakpoints();
+        breakpointDialog.close();
+        editor.forceActiveFocus();
+    }
+
+    function runToCursor() {
+        if (!debug.paused) {
+            backend.reportMessage(qsTr("Run to cursor needs a paused debug session."), true);
+            return;
+        }
+        if (backend.hasFile)
+            debug.runToCursor(backend.filePath, editor.cursorLine);
     }
 
     function toggleBreakpoint() {
@@ -585,6 +624,10 @@ ApplicationWindow {
             win.runInspections();
         } else if (action === "definition") {
             win.goToDefinition();
+        } else if (action === "breakpointCondition") {
+            win.openBreakpointCondition(0);
+        } else if (action === "runToCursor") {
+            win.runToCursor();
         } else if (action === "references") {
             win.findReferences();
         } else if (action === "completion") {
@@ -682,6 +725,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Space"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCompletion() }
     Shortcut { sequence: "Ctrl+T"; enabled: !win.dialogOpen; onActivated: win.goToWorkspaceSymbol() }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: !win.dialogOpen; onActivated: win.showProjectSearch(false) }
+    Shortcut { sequence: "Ctrl+Alt+B"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.openBreakpointCondition(0) }
+    Shortcut { sequence: "Ctrl+Alt+R"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.runToCursor() }
     Shortcut { sequence: "Ctrl+Period"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCodeActions() }
 
     onClosing: (close) => {
@@ -1067,6 +1112,9 @@ ApplicationWindow {
                             onHoverExited: {
                                 hoverTimer.stop();
                                 lsp.clearHover();
+                            }
+                            onBreakpointConditionRequested: function(line) {
+                                win.openBreakpointCondition(line);
                             }
                             onBreakpointToggled: function(line) {
                                 if (backend.filePath.length === 0)
@@ -1563,6 +1611,88 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: breakpointDialog
+        objectName: "breakpointDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 440
+        title: qsTr("Breakpoint condition")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: {
+            breakpointField.selectAll();
+            breakpointField.forceActiveFocus();
+        }
+        onRejected: editor.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 380
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                Layout.fillWidth: true
+                text: backend.fileName + ":" + win.breakpointLine
+                elide: Text.ElideMiddle
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 12
+                color: theme.colors.muted || theme.foreground
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Stop only when this expression is true in the paused frame. Leave empty to stop always.")
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                color: theme.foreground
+            }
+
+            TextField {
+                id: breakpointField
+                objectName: "breakpointField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Condition (empty = always)")
+                font.pixelSize: 13
+                font.family: "JetBrainsMono Nerd Font"
+                onAccepted: win.applyBreakpointCondition()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    text: qsTr("Remove breakpoint")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: win.removeBreakpointFromDialog()
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: breakpointDialog.close()
+                }
+                Button {
+                    text: qsTr("Save")
+                    highlighted: true
+                    Material.roundedScale: theme.radius
+                    onClicked: win.applyBreakpointCondition()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: extractFunctionDialog
         objectName: "extractFunctionDialog"
         anchors.centerIn: Overlay.overlay
@@ -1993,6 +2123,8 @@ ApplicationWindow {
                     { keys: "F12", action: qsTr("Go to definition") },
                     { keys: "Shift+F12", action: qsTr("Find references") },
                     { keys: "Ctrl+Space", action: qsTr("Code completion") },
+                    { keys: "Ctrl+Alt+B", action: qsTr("Edit breakpoint condition") },
+                    { keys: "Ctrl+Alt+R", action: qsTr("Run to cursor") },
                     { keys: "Ctrl+T", action: qsTr("Go to symbol in workspace") },
                     { keys: "Ctrl+Shift+F", action: qsTr("Search in project") },
                     { keys: "Ctrl+.", action: qsTr("Code actions") },

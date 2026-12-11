@@ -21,6 +21,7 @@ Item {
     property var bracketPositions: []
     property string extractError: ""
     property var breakpoints: []
+    property var breakpointConditions: []
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
     readonly property string lineNumberText: {
@@ -38,6 +39,7 @@ Item {
     signal hoverMoved(int position, real x, real y)
     signal hoverExited()
     signal breakpointToggled(int line)
+    signal breakpointConditionRequested(int line)
 
     function positionAtView(x, y) {
         if (x < gutter.width)
@@ -789,26 +791,33 @@ Item {
         }
 
         Repeater {
-            model: root.breakpoints
+            model: root.breakpointConditions
 
             Rectangle {
-                required property int modelData
-                readonly property rect lineRect: editor.positionToRectangle(root.positionForLine(modelData))
+                required property var modelData
+                property var entry: modelData
+                readonly property rect lineRect: editor.positionToRectangle(root.positionForLine(entry.line))
+                readonly property bool conditional: entry.condition && entry.condition.length > 0
                 x: 8
                 y: lineRect.y - scroll.contentY + Math.max(0, (editor.cursorRectangle.height - 9) / 2)
                 width: 9
                 height: 9
-                radius: 4.5
-                color: theme.colors.red
+                radius: conditional ? 2 : 4.5
+                color: conditional ? theme.colors.yellow : theme.colors.red
             }
         }
 
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: {
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: function(mouse) {
                 const position = editor.positionAt(1, mouse.y + scroll.contentY);
-                root.breakpointToggled(root.lineAt(position >= 0 ? position : 0));
+                const line = root.lineAt(position >= 0 ? position : 0);
+                if (mouse.button === Qt.RightButton)
+                    root.breakpointConditionRequested(line);
+                else
+                    root.breakpointToggled(line);
             }
         }
     }

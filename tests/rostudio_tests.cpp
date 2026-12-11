@@ -123,6 +123,7 @@ QString fakeDebugger(const QString &directory) {
     write(path,
           "#!/bin/sh\n"
           "echo 'program output'\n"
+          "printf 'BPS:%s\n' \"$ROSTUDIO_DEBUG_BREAKPOINTS\"\n"
           "printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"breakpoint\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":3,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":3}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"1\\\"}]}\\n' \"$2\" \"$2\" >&2\n"
           "while IFS= read -r cmd; do\n"
           "  case \"$cmd\" in\n"
@@ -130,6 +131,7 @@ QString fakeDebugger(const QString &directory) {
           "      printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"step\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"2\\\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    continue) echo 'finished'; exit 0;;\n"
           "    eval\\ *) printf '@@RODEBUG {\"event\":\"eval\",\"ok\":true,\"type\":\"i64\",\"value\":\"42\"}\\n' >&2;;\n"
+          "    runTo\\ *) printf '@@RODEBUG {\"event\":\"stopped\",\"reason\":\"breakpoint\",\"file\":\"%s\",\"line\":9,\"stack\":[{\"name\":\"main\",\"file\":\"%s\",\"line\":9}],\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"9\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    quit) exit 0;;\n"
           "  esac\n"
           "done\n");
@@ -1566,6 +1568,9 @@ private slots:
         debug.toggleBreakpoint(file, 3);
         QCOMPARE(debug.breakpointCount(), 1);
         QCOMPARE(debug.breakpointLines(file), QVariantList{3});
+        debug.setBreakpointCondition(file, 3, QStringLiteral("x > 1"));
+        QCOMPARE(debug.breakpointCondition(file, 3), QString("x > 1"));
+        QVERIFY(debug.hasBreakpoint(file, 3));
 
         debug.start();
         QTRY_VERIFY(debug.active());
@@ -1575,6 +1580,7 @@ private slots:
         QCOMPARE(debug.variables()->rowCount(), 1);
         QVERIFY(debug.output().contains("program output"));
         QVERIFY(debug.output().contains("Debugging"));
+        QVERIFY(debug.output().contains(QString("\tx > 1")));
 
         debug.addWatch(QStringLiteral("x + 1"));
         QCOMPARE(debug.watches().size(), 1);
@@ -1586,6 +1592,10 @@ private slots:
         debug.evaluate(QStringLiteral("x * 2"));
         QTRY_COMPARE(debug.evalValue(), QString("42"));
         QCOMPARE(debug.evalError(), QString());
+
+        debug.runToCursor(file, 9);
+        QTRY_VERIFY(debug.paused());
+        QTRY_COMPARE(debug.currentLine(), 9);
 
         debug.stepOver();
         QTRY_VERIFY(debug.paused());

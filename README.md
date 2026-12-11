@@ -128,7 +128,11 @@ app = "src/main.ro"
 ### Debugger
 
 - Click the gutter or press **F9** to toggle a breakpoint. Breakpoints are red
-  dots in the gutter.
+  dots in the gutter; conditional breakpoints (right-click the gutter or
+  **Ctrl+Alt+B**) are amber squares that stop only when their expression is
+  true in the paused frame.
+- **Ctrl+Alt+R** runs to the cursor line (temporary breakpoint). Lines the
+  program never executes again simply run to the end.
 - **Shift+F9** starts a debug session for the project entry, or the current file
   when there is no project. The session pauses at entry and at breakpoints.
 - **F5** continues, **F10** steps over, **F11** steps in, **Shift+F11** steps
@@ -331,6 +335,8 @@ the RoLang repository (`make install`) is enough.
 | `F5` | Run, or continue while debugging |
 | `Shift+F9` | Debug |
 | `F9` | Toggle breakpoint |
+| `Ctrl+Alt+B` | Edit breakpoint condition |
+| `Ctrl+Alt+R` | Run to cursor |
 | `F10` / `F11` | Step over / step in |
 | `Shift+F11` | Step out |
 | `Shift+F5` | Stop the running process or debugger |
@@ -399,8 +405,8 @@ Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
 is complete.
 Step 6
-still needs a DAP adapter, conditional and
-log breakpoints, pause-while-running, exception breakpoints, and editing
+still needs a DAP adapter, log
+breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,

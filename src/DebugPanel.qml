@@ -105,6 +105,8 @@ Rectangle {
             Layout.fillWidth: true
             text: debug.currentFile.length > 0
                   ? debug.currentFile + ":" + debug.currentLine
+                    + (debug.currentCondition.length > 0
+                       ? " · " + qsTr("when %1").arg(debug.currentCondition) : "")
                   : qsTr("Not paused")
             elide: Text.ElideMiddle
             font.pixelSize: 10

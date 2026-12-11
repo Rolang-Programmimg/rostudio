@@ -71,7 +71,7 @@ QString DebugClient::statusText() const {
 
 int DebugClient::breakpointCount() const {
     int count = 0;
-    for (const QSet<int> &lines : m_breakpoints)
+    for (const QMap<int, QString> &lines : m_breakpoints)
         count += lines.size();
     return count;
 }
@@ -118,9 +118,14 @@ void DebugClient::start() {
     }
 
     QStringList breakpointSpec;
-    for (auto it = m_breakpoints.constBegin(); it != m_breakpoints.constEnd(); ++it)
-        for (int line : it.value())
-            breakpointSpec.append(it.key() + QLatin1Char(':') + QString::number(line));
+    for (auto it = m_breakpoints.constBegin(); it != m_breakpoints.constEnd(); ++it) {
+        for (auto lit = it.value().constBegin(); lit != it.value().constEnd(); ++lit) {
+            QString entry = it.key() + QLatin1Char(':') + QString::number(lit.key());
+            if (!lit.value().isEmpty())
+                entry += QLatin1Char('\t') + lit.value();
+            breakpointSpec.append(entry);
+        }
+    }
 
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("ROSTUDIO_DEBUG_BREAKPOINTS"), breakpointSpec.join('\n'));
@@ -200,10 +205,10 @@ void DebugClient::toggleBreakpoint(const QString &path, int line) {
     if (path.isEmpty() || line <= 0)
         return;
     const QString normalized = normalizedPath(path);
-    QSet<int> &lines = m_breakpoints[normalized];
+    QMap<int, QString> &lines = m_breakpoints[normalized];
     const bool added = !lines.contains(line);
     if (added)
-        lines.insert(line);
+        lines.insert(line, QString());
     else
         lines.remove(line);
     if (lines.isEmpty())
@@ -221,11 +226,56 @@ QVariantList DebugClient::breakpointLines(const QString &path) const {
     QVariantList result;
     if (path.isEmpty())
         return result;
-    QList<int> lines = m_breakpoints.value(normalizedPath(path)).values();
-    std::sort(lines.begin(), lines.end());
-    for (int line : lines)
+    for (int line : m_breakpoints.value(normalizedPath(path)).keys())
         result.append(line);
     return result;
+}
+
+bool DebugClient::hasBreakpoint(const QString &path, int line) const {
+    return m_breakpoints.value(normalizedPath(path)).contains(line);
+}
+
+QString DebugClient::breakpointCondition(const QString &path, int line) const {
+    return m_breakpoints.value(normalizedPath(path)).value(line);
+}
+
+QVariantList DebugClient::breakpointConditions(const QString &path) const {
+    QVariantList result;
+    if (path.isEmpty())
+        return result;
+    const QMap<int, QString> lines = m_breakpoints.value(normalizedPath(path));
+    for (auto it = lines.constBegin(); it != lines.constEnd(); ++it) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("line"), it.key());
+        entry.insert(QStringLiteral("condition"), it.value());
+        result.append(entry);
+    }
+    return result;
+}
+
+void DebugClient::setBreakpointCondition(const QString &path, int line, const QString &condition) {
+    if (path.isEmpty() || line <= 0)
+        return;
+    const QString normalized = normalizedPath(path);
+    QString cleaned = condition.trimmed();
+    cleaned.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    m_breakpoints[normalized].insert(line, cleaned);
+    emit breakpointsChanged();
+    if (m_active && m_paused) {
+        QString command = QStringLiteral("break ") + normalized + QLatin1Char(':') + QString::number(line);
+        if (!cleaned.isEmpty())
+            command += QLatin1Char('\t') + cleaned;
+        sendCommand(command);
+    }
+}
+
+void DebugClient::runToCursor(const QString &path, int line) {
+    if (!m_active || !m_paused || path.isEmpty() || line <= 0)
+        return;
+    sendCommand(QStringLiteral("runTo ") + normalizedPath(path) + QLatin1Char(':') + QString::number(line));
+    m_paused = false;
+    setStatus(QStringLiteral("running"));
+    emit pausedChanged();
 }
 
 void DebugClient::setStatus(const QString &status) {
@@ -327,6 +377,7 @@ void DebugClient::handleMessage(const QJsonObject &message) {
     if (event == QLatin1String("stopped")) {
         m_currentFile = message.value(QStringLiteral("file")).toString();
         m_currentLine = message.value(QStringLiteral("line")).toInt();
+        m_currentCondition = message.value(QStringLiteral("condition")).toString();
         m_paused = true;
         setStatus(QStringLiteral("paused"));
         setStack(message.value(QStringLiteral("stack")).toArray());
@@ -393,7 +444,8 @@ void DebugClient::setVariables(const QJsonArray &variables) {
 
 void DebugClient::sendCommand(const QString &command) {
     if (command == QLatin1String("continue") || command == QLatin1String("next")
-        || command == QLatin1String("stepIn") || command == QLatin1String("stepOut"))
+        || command == QLatin1String("stepIn") || command == QLatin1String("stepOut")
+        || command.startsWith(QStringLiteral("runTo ")))
         m_evalQueue.clear();
     if (!m_process || m_process->state() == QProcess::NotRunning)
         return;
