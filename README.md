@@ -26,11 +26,11 @@ watches, project-wide search, and completion follow in the
 
 ## Download
 
-[Download RoStudio for Linux (tarball, latest release)](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.13.0-linux-x86_64.tar.gz)
+[Download RoStudio for Linux (tarball, latest release)](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.14.0-linux-x86_64.tar.gz)
 
 ```sh
-tar -xzf rostudio-0.13.0-linux-x86_64.tar.gz
-./rostudio-0.13.0/install.sh   # installs to ~/.local; set PREFIX to override
+tar -xzf rostudio-0.14.0-linux-x86_64.tar.gz
+./rostudio-0.14.0/install.sh   # installs to ~/.local; set PREFIX to override
 ```
 
 Requires Qt 6 and `rolang` on `PATH`. The Arch package remains the normal
