@@ -34,9 +34,11 @@ public:
     // Deletes a declaration only when the name occurs nowhere else in the
     // project. Refuses (message set) when it is referenced.
     Q_INVOKABLE bool safeDelete(const QString &path, int position);
-    // Lexical inspections over the project: currently unused `let` variables.
-    // Emits inspectionsReady; returns the diagnostic count, or -1 on failure.
+    // Lexical inspections over the project: unused `let` variables, unused
+    // parameters, and unused imports. Emits inspectionsReady; returns the
+    // diagnostic count, or -1 on failure.
     Q_INVOKABLE int runInspections(const QString &path);
+    Q_INVOKABLE bool applyQuickFix(const QString &id, const QString &path, int line, int character);
     QVector<LspDiagnostic> inspectionDiagnostics() const;
 
 signals:

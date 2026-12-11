@@ -1229,16 +1229,18 @@ private slots:
         QVERIFY(!refactor.organizeImports(mainFile));
         QVERIFY(refactor.message().contains(QString("already organized")));
 
-        // Inspections: unused and answer are never used; total and dup are.
+        // Inspections: both imports (prt_ is never called), unused, and
+        // answer are reported; total and dup are used.
         QSignalSpy ready(&refactor, &Refactor::inspectionsReady);
-        QCOMPARE(refactor.runInspections(mainFile), 2);
+        QCOMPARE(refactor.runInspections(mainFile), 4);
         QCOMPARE(ready.count(), 1);
         const QVector<LspDiagnostic> found =
             ready.takeFirst().at(0).value<QVector<LspDiagnostic>>();
-        QCOMPARE(found.size(), 2);
-        QVERIFY(found.at(0).message.contains(QString("unused")));
+        QCOMPARE(found.size(), 4);
+        QVERIFY(found.at(0).message.contains(QString("Unused import")));
         QCOMPARE(found.at(0).severity, 2);
-        QVERIFY(backend.message().isEmpty() || true);
+        QVERIFY(found.at(2).message.contains(QString("Unused variable")));
+        QVERIFY(found.at(3).message.contains(QString("answer")));
 
         // Inline total (cursor on a use): declaration gone, uses parenthesized.
         int useAt = backend.text().indexOf(QString("total + dup"));
@@ -1267,6 +1269,26 @@ private slots:
 
         // Inline refuses when the cursor is not on a variable.
         QVERIFY(refactor.inlineVariable(mainFile, 0) < 0);
+
+        // Quick fixes: remove an import, declare an undefined name, and
+        // delete an unused declaration.
+        QVERIFY(refactor.applyQuickFix(QStringLiteral("removeImport"), mainFile, 0, 0));
+        QVERIFY(!backend.text().startsWith(QString("rolang::import::<io>")));
+        QVERIFY(backend.text().startsWith(QString("rolang::import::<quickprt>")));
+
+        backend.setText(backend.text() + QString("\nlet probe := ghost + 1;\n"));
+        const int ghostLine = backend.text().count(QLatin1Char('\n')) - 1;
+        const int ghostCol = backend.text().indexOf(QString("ghost"))
+                             - (backend.text().lastIndexOf(QLatin1Char('\n'), backend.text().indexOf(QString("ghost"))) + 1);
+        QVERIFY(refactor.applyQuickFix(QStringLiteral("declareVariable"), mainFile, ghostLine, ghostCol));
+        QVERIFY(backend.text().contains(QString("let ghost := 0;")));
+
+        const int answerAt = backend.text().indexOf(QString("answer"));
+        QVERIFY(answerAt > 0);
+        const int answerLine = backend.text().left(answerAt).count(QLatin1Char('\n'));
+        const int answerCol = answerAt - (backend.text().lastIndexOf(QLatin1Char('\n'), answerAt) + 1);
+        QVERIFY(refactor.applyQuickFix(QStringLiteral("deleteUnused"), mainFile, answerLine, answerCol));
+        QVERIFY(!backend.text().contains(QString("let answer")));
     }
 
     void lspStreamsDiagnosticsAndHover() {
@@ -1332,9 +1354,26 @@ private slots:
         inspection.message = QStringLiteral("Unused variable 'bad'.");
         inspection.source = QStringLiteral("RoStudio inspections");
         inspection.severity = 2;
-        lsp.setInspectionDiagnostics({inspection});
-        QTRY_COMPARE(lsp.diagnosticCount(), 2);
-        QCOMPARE(lsp.diagnosticsForPath(file).size(), 2);
+        inspection.startLine = 5;
+        inspection.endLine = 5;
+        LspDiagnostic undefined;
+        undefined.path = inspection.path;
+        undefined.message = QStringLiteral("undefined variable 'ghost'");
+        undefined.severity = 1;
+        undefined.startLine = 9;
+        undefined.endLine = 9;
+        lsp.setInspectionDiagnostics({inspection, undefined});
+        QTRY_COMPARE(lsp.diagnosticCount(), 3);
+        QCOMPARE(lsp.diagnosticsForPath(file).size(), 3);
+        const QVariantList unwantedFixes = lsp.quickFixesFor(0);
+        QVERIFY(unwantedFixes.isEmpty() || unwantedFixes.first().toMap().value("id") != "deleteUnused");
+        const QVariantList deleteFixes = lsp.quickFixesFor(1);
+        QCOMPARE(deleteFixes.size(), 1);
+        QCOMPARE(deleteFixes.first().toMap().value("id").toString(), QString("deleteUnused"));
+        const QVariantList declareFixes = lsp.quickFixesFor(2);
+        QCOMPARE(declareFixes.size(), 1);
+        QCOMPARE(declareFixes.first().toMap().value("id").toString(), QString("declareVariable"));
+        QVERIFY(declareFixes.first().toMap().value("title").toString().contains(QString("ghost")));
         lsp.setInspectionDiagnostics({});
         QTRY_COMPARE(lsp.diagnosticCount(), 1);
 
@@ -1646,6 +1685,53 @@ private slots:
         extractField->setProperty("text", QString("total"));
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(backend.text(), QString("let total := 1 + 2;\nlet x := total;\n"));
+
+        // Extract function: free variables become typed parameters.
+        codeEditor->setProperty("text", QString("stack->main() {\n"
+                                                "    let total := 40;\n"
+                                                "    let result := total + 2;\n"
+                                                "}}\n"));
+        {
+            const QString current = backend.text();
+            const int lineStart = current.indexOf(QString("    let result"));
+            const int lineEnd = current.indexOf(QLatin1Char('\n'), lineStart);
+            QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, lineStart), Q_ARG(int, lineEnd)));
+            QQmlExpression extractFn(engine.rootContext(), codeEditor, "extractFunction('extracted')");
+            QCOMPARE(extractFn.evaluate().toInt(), 1);
+            QVERIFY(backend.text().contains(QString("extracted(total);")));
+            QVERIFY(backend.text().contains(QString("build-> extracted(total: i64) {")));
+            QVERIFY(backend.text().contains(QString("let result := total + 2;")));
+        }
+        // Extract function with return: the call site returns its result.
+        codeEditor->setProperty("text", QString("build-> compute() -> i64 {\n"
+                                                "    let a := 40;\n"
+                                                "    return a + 2;\n"
+                                                "}}\n"));
+        {
+            const QString current = backend.text();
+            const int lineStart = current.indexOf(QString("    let a"));
+            const int lineEnd = current.indexOf(QString("}}\n"), lineStart);
+            QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, lineStart), Q_ARG(int, lineEnd - 1)));
+            QQmlExpression extractFn(engine.rootContext(), codeEditor, "extractFunction('part')");
+            QCOMPARE(extractFn.evaluate().toInt(), 1);
+            QVERIFY(backend.text().contains(QString("return part();")));
+            QVERIFY(backend.text().contains(QString("build-> part() -> i64 {")));
+        }
+        // Extract function refuses when an outer variable is modified.
+        codeEditor->setProperty("text", QString("stack->main() {\n"
+                                                "    let total := 1;\n"
+                                                "    total += 2;\n"
+                                                "}}\n"));
+        {
+            const QString current = backend.text();
+            const int lineStart = current.indexOf(QString("    total"));
+            const int lineEnd = current.indexOf(QLatin1Char('\n'), lineStart);
+            QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, lineStart), Q_ARG(int, lineEnd)));
+            QQmlExpression extractFn(engine.rootContext(), codeEditor, "extractFunction('part')");
+            QCOMPARE(extractFn.evaluate().toInt(), 0);
+            QQmlExpression extractError(engine.rootContext(), codeEditor, "extractError");
+            QVERIFY(!extractError.evaluate().toString().isEmpty());
+        }
 
         // Inspections flow into the Problems panel (wired in main.cpp).
         QObject::connect(&refactor, &Refactor::inspectionsReady, &lsp,

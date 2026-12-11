@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE void clearSignature();
     Q_INVOKABLE void clearHover();
     Q_INVOKABLE void revealProblem(int row);
+    Q_INVOKABLE QVariantList quickFixesFor(int row) const;
 
 signals:
     void statusChanged();

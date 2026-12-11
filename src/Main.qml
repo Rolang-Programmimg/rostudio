@@ -36,6 +36,7 @@ ApplicationWindow {
     property int hoverPosition: -1
     property string renameError: ""
     property string extractError: ""
+    property string extractFunctionError: ""
     property var completionAll: []
     property point cursorPoint: Qt.point(0, 0)
     property point hoverPoint: Qt.point(0, 0)
@@ -74,6 +75,7 @@ ApplicationWindow {
         { title: qsTr("Go to line"), subtitle: "Ctrl+G", action: "goto" },
         { title: qsTr("Rename symbol"), subtitle: "Shift+F6", action: "rename" },
         { title: qsTr("Extract variable"), subtitle: "Ctrl+Alt+V", action: "extractVar" },
+        { title: qsTr("Extract function"), subtitle: "Ctrl+Alt+M", action: "extractFn" },
         { title: qsTr("Inline variable"), subtitle: "Ctrl+Alt+N", action: "inlineVar" },
         { title: qsTr("Organize imports"), subtitle: "Ctrl+Alt+O", action: "organizeImports" },
         { title: qsTr("Safe delete"), action: "safeDelete" },
@@ -333,6 +335,27 @@ ApplicationWindow {
         editor.forceActiveFocus();
     }
 
+    function openExtractFunction() {
+        if (editor.selectionLength === 0) {
+            backend.reportMessage(qsTr("Select lines to extract into a function."), true);
+            return;
+        }
+        win.extractFunctionError = "";
+        extractFunctionField.text = "extracted";
+        extractFunctionDialog.open();
+    }
+
+    function applyExtractFunction() {
+        if (editor.extractFunction(extractFunctionField.text.trim()) <= 0) {
+            win.extractFunctionError = editor.extractError.length > 0
+                                       ? editor.extractError
+                                       : qsTr("Select full lines inside a function body.");
+            return;
+        }
+        extractFunctionDialog.close();
+        editor.forceActiveFocus();
+    }
+
     function inlineCurrentVariable() {
         if (!backend.hasFile)
             return;
@@ -490,6 +513,8 @@ ApplicationWindow {
             win.openRename();
         } else if (action === "extractVar") {
             win.openExtract();
+        } else if (action === "extractFn") {
+            win.openExtractFunction();
         } else if (action === "inlineVar") {
             win.inlineCurrentVariable();
         } else if (action === "organizeImports") {
@@ -579,6 +604,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+G"; enabled: !win.dialogOpen; onActivated: goToDialog.open() }
     Shortcut { sequence: "Shift+F6"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.openRename() }
     Shortcut { sequence: "Ctrl+Alt+V"; enabled: !win.dialogOpen && editor.selectionLength > 0; onActivated: win.openExtract() }
+    Shortcut { sequence: "Ctrl+Alt+M"; enabled: !win.dialogOpen && editor.selectionLength > 0; onActivated: win.openExtractFunction() }
     Shortcut { sequence: "Ctrl+Alt+N"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.inlineCurrentVariable() }
     Shortcut { sequence: "Ctrl+Alt+O"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.organizeCurrentImports() }
     Shortcut { sequence: "F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.goToDefinition() }
@@ -1376,6 +1402,81 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: extractFunctionDialog
+        objectName: "extractFunctionDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 440
+        title: qsTr("Extract function")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: {
+            extractFunctionField.selectAll();
+            extractFunctionField.forceActiveFocus();
+        }
+        onRejected: editor.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 380
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Name for the extracted function. Variables from the surrounding code become parameters.")
+                wrapMode: Text.Wrap
+                color: theme.foreground
+            }
+
+            TextField {
+                id: extractFunctionField
+                objectName: "extractFunctionField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Function name")
+                font.pixelSize: 13
+                onTextChanged: win.extractFunctionError = ""
+                onAccepted: win.applyExtractFunction()
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: win.extractFunctionError.length > 0
+                text: win.extractFunctionError
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+                color: theme.colors.red
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: extractFunctionDialog.close()
+                }
+                Button {
+                    text: qsTr("Extract")
+                    highlighted: true
+                    enabled: /^[A-Za-z_][A-Za-z0-9_]*$/.test(extractFunctionField.text)
+                    Material.roundedScale: theme.radius
+                    onClicked: win.applyExtractFunction()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: extractDialog
         objectName: "extractDialog"
         anchors.centerIn: Overlay.overlay
@@ -1725,6 +1826,7 @@ ApplicationWindow {
                     { keys: "Ctrl+G", action: qsTr("Go to line") },
                     { keys: "Shift+F6", action: qsTr("Rename symbol") },
                     { keys: "Ctrl+Alt+V", action: qsTr("Extract variable") },
+                    { keys: "Ctrl+Alt+M", action: qsTr("Extract function") },
                     { keys: "Ctrl+Alt+N", action: qsTr("Inline variable") },
                     { keys: "Ctrl+Alt+O", action: qsTr("Organize imports") },
                     { keys: "F12", action: qsTr("Go to definition") },

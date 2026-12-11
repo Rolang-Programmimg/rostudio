@@ -95,9 +95,12 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Extract variable from a selection, inline variable, safe delete for
   unreferenced declarations, an import organizer (sort/dedupe), and
   unused-variable inspections reported in the Problems panel.
-- Still to add: extract function, quick fixes from the checker, broader
-  inspections (parameters, unused imports), and semantic rename through the
-  language server.
+- Extract function from selected lines (free variables become typed
+  parameters; outer-variable mutation refused), quick fixes in the Problems
+  panel (delete unused variable, declare undefined variable, remove unknown
+  import), and unused parameter/import inspections.
+- Still to add: semantic quick fixes from the checker and semantic rename
+  through the language server.
 
 ## Step 8 — project and VCS tooling (core done)
 

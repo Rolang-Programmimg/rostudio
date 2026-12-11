@@ -290,6 +290,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+V` | Extract variable from the selection |
 | `Ctrl+Alt+N` | Inline variable |
 | `Ctrl+Alt+O` | Organize imports |
+| `Ctrl+Alt+M` | Extract function from selected lines |
 | `F12` / `Shift+F12` | Go to definition / find references |
 | `Ctrl+Space` | Code completion |
 | `Ctrl+/` | Toggle comment |
@@ -334,7 +335,9 @@ the RoLang repository (`make install`) is enough.
 - `src/refactor.{h,cpp}` renames symbols lexically across the project, updating
   open documents through `Backend` and closed files through `QSaveFile`; it
   also organizes imports, inlines variables, safely deletes unreferenced
-  declarations, and emits unused-variable inspection diagnostics.
+  declarations, emits unused variable/parameter/import inspection diagnostics,
+  and applies quick fixes. Extract-variable/extract-function live in
+  `src/CodeEditor.qml`.
 - `src/testrunner.{h,cpp}` discovers RoLang test files, runs them one at a time,
   and parses failure locations for jump-to-line.
 - `src/gitclient.{h,cpp}` queues `git status`, diff, add, restore, and commit
@@ -365,8 +368,8 @@ the RoLang repository (`make install`) is enough.
 
 Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
-still needs extract function, quick fixes from the checker, broader inspections
-(parameters, unused imports), and semantic rename through the language server.
+still needs checker quick fixes beyond the lexical ones above and semantic
+rename through the language server.
 Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing

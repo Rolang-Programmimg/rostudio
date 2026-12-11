@@ -426,6 +426,38 @@ void LspClient::revealProblem(int row) {
     clearHover();
 }
 
+QVariantList LspClient::quickFixesFor(int row) const {
+    QVariantList fixes;
+    if (row < 0 || row >= m_diagnostics.size())
+        return fixes;
+    const LspDiagnostic &diagnostic = m_diagnostics.at(row);
+    auto add = [&](const QString &id, const QString &title) {
+        QVariantMap fix;
+        fix.insert(QStringLiteral("id"), id);
+        fix.insert(QStringLiteral("title"), title);
+        fix.insert(QStringLiteral("path"), diagnostic.path);
+        fix.insert(QStringLiteral("line"), diagnostic.startLine);
+        fix.insert(QStringLiteral("column"), diagnostic.startCharacter);
+        fixes.append(fix);
+    };
+
+    if (diagnostic.source == QLatin1String("RoStudio inspections")
+        && diagnostic.message.startsWith(QStringLiteral("Unused variable")))
+        add(QStringLiteral("deleteUnused"), tr("Delete unused variable"));
+    else if (diagnostic.message.contains(QStringLiteral("undefined variable"))) {
+        QString name = diagnostic.message;
+        const int open = name.indexOf(QLatin1Char('\''));
+        const int close = open >= 0 ? name.indexOf(QLatin1Char('\''), open + 1) : -1;
+        if (close > open)
+            name = name.mid(open + 1, close - open - 1);
+        else
+            name = tr("variable");
+        add(QStringLiteral("declareVariable"), tr("Declare %1 here").arg(name));
+    } else if (diagnostic.message.contains(QStringLiteral("unknown import")))
+        add(QStringLiteral("removeImport"), tr("Remove import"));
+    return fixes;
+}
+
 void LspClient::setStatus(const QString &status, const QString &error) {
     if (status == m_status && error == m_error)
         return;

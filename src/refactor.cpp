@@ -550,30 +550,103 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
     QVector<LspDiagnostic> diagnostics;
     static const QRegularExpression declaration(
         QStringLiteral("^\\s*(?:let|mut)\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*:?[^=;]*="));
+    static const QRegularExpression importLine(
+        QStringLiteral("^\\s*rolang::import::<([^>]+)>\\s*(?://.*)?$"));
+    static const QRegularExpression signature(
+        QStringLiteral("^\\s*(?:pub\\s+)?(?:build->|stack->)\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)"));
+    static const QMap<QString, QStringList> builtinImports{
+        {QStringLiteral("quickprt"), {QStringLiteral("prt_"), QStringLiteral("prt")}},
+        {QStringLiteral("errors"), {QStringLiteral("eprt_"), QStringLiteral("eprt")}},
+        {QStringLiteral("io"), {QStringLiteral("readln"), QStringLiteral("read_file"),
+                                QStringLiteral("read_text"), QStringLiteral("write_file")}},
+        {QStringLiteral("linux"), {QStringLiteral("ex_cmd"), QStringLiteral("ex_cmd_"),
+                                   QStringLiteral("ex_lang")}},
+        {QStringLiteral("filesys"), {QStringLiteral("create_file"), QStringLiteral("write_file_newline"),
+                                     QStringLiteral("delete_file"), QStringLiteral("copy_file"),
+                                     QStringLiteral("file_exists"), QStringLiteral("file_size"),
+                                     QStringLiteral("write_file")}},
+        {QStringLiteral("socket"), {QStringLiteral("set_client"), QStringLiteral("set_server"),
+                                    QStringLiteral("hostname")}},
+    };
+
     for (const QString &file : files) {
         QString text;
         if (!sourceText(file, &text))
             continue;
-        const QStringList lines = text.split(QLatin1Char('\n'));
-        for (int i = 0; i < lines.size(); ++i) {
-            const auto match = declaration.match(lines.at(i));
-            if (!match.hasMatch())
-                continue;
-            const QString name = match.captured(1);
-            if (name.startsWith(QLatin1Char('_')))
-                continue;
-            if (countOccurrences(text, name) != 1)
-                continue;
+        auto report = [&diagnostics, &file](const QString &message, int line, int start, int end) {
             LspDiagnostic diagnostic;
             diagnostic.path = canonicalOrAbsolute(file);
-            diagnostic.message = tr("Unused variable '%1'.").arg(name);
+            diagnostic.message = message;
             diagnostic.source = QStringLiteral("RoStudio inspections");
             diagnostic.severity = 2;
-            diagnostic.startLine = i;
-            diagnostic.endLine = i;
-            diagnostic.startCharacter = match.capturedStart(1);
-            diagnostic.endCharacter = match.capturedEnd(1);
+            diagnostic.startLine = line;
+            diagnostic.endLine = line;
+            diagnostic.startCharacter = start;
+            diagnostic.endCharacter = end;
             diagnostics.append(diagnostic);
+        };
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size(); ++i) {
+            const QString &line = lines.at(i);
+
+            if (const auto match = declaration.match(line); match.hasMatch()) {
+                const QString name = match.captured(1);
+                if (!name.startsWith(QLatin1Char('_')) && countOccurrences(text, name) == 1)
+                    report(tr("Unused variable '%1'.").arg(name), i, match.capturedStart(1),
+                           match.capturedEnd(1));
+            }
+
+            if (const auto match = importLine.match(line); match.hasMatch()) {
+                const QString module = match.captured(1).trimmed();
+                QStringList symbols;
+                if (builtinImports.contains(module)) {
+                    symbols = builtinImports.value(module);
+                } else if (module.startsWith(QLatin1Char('.'))) {
+                    QString modulePath = QDir(QFileInfo(file).absolutePath()).absoluteFilePath(module);
+                    if (!modulePath.endsWith(QLatin1String(".ro")))
+                        modulePath += QStringLiteral(".ro");
+                    QString moduleText;
+                    if (readFile(modulePath, &moduleText)) {
+                        static const QRegularExpression pubName(
+                            QStringLiteral("^\\s*pub\\s+(?:build->|stack->|class|enum|interface|let|mut)\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)"),
+                            QRegularExpression::MultilineOption);
+                        for (auto it = pubName.globalMatch(moduleText); it.hasNext();)
+                            symbols.append(it.next().captured(1));
+                    }
+                }
+                bool used = false;
+                for (const QString &symbol : symbols) {
+                    if (countOccurrences(text, symbol) > 0) {
+                        used = true;
+                        break;
+                    }
+                }
+                if (!symbols.isEmpty() && !used)
+                    report(tr("Unused import '%1'.").arg(module), i, match.capturedStart(1),
+                           match.capturedEnd(1));
+            }
+
+            if (const auto match = signature.match(line); match.hasMatch()) {
+                const QString params = match.captured(1);
+                const int parenAt = line.indexOf(QLatin1Char('('));
+                for (const QString &param : params.split(QLatin1Char(','))) {
+                    const QString trimmed = param.trimmed();
+                    if (trimmed.isEmpty())
+                        continue;
+                    const QRegularExpression namePattern(QStringLiteral("^([A-Za-z_][A-Za-z0-9_]*)"));
+                    const auto nameMatch = namePattern.match(trimmed);
+                    if (!nameMatch.hasMatch())
+                        continue;
+                    const QString name = nameMatch.captured(1);
+                    if (name.startsWith(QLatin1Char('_')))
+                        continue;
+                    if (countOccurrences(text, name) == 1) {
+                        const int at = line.indexOf(name, parenAt);
+                        if (at >= 0)
+                            report(tr("Unused parameter '%1'.").arg(name), i, at, at + name.size());
+                    }
+                }
+            }
         }
     }
     return diagnostics;
@@ -588,8 +661,100 @@ int Refactor::runInspections(const QString &path) {
     }
     const QVector<LspDiagnostic> result = inspectFiles(files);
     emit inspectionsReady(result);
-    setMessage(tr("%Ln unused variables found", "", result.size()));
+    setMessage(tr("%Ln inspection warnings found", "", result.size()));
     return result.size();
+}
+
+bool Refactor::applyQuickFix(const QString &id, const QString &path, int line, int character) {
+    QString text;
+    if (!sourceText(path, &text)) {
+        setMessage(tr("Could not read %1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    QStringList lines = text.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    if (line < 0 || line >= lines.size()) {
+        setMessage(tr("That line no longer exists."));
+        return false;
+    }
+
+    auto writeLines = [&]() {
+        return writeSource(path, lines.join(QLatin1Char('\n')));
+    };
+    auto wordAtLine = [&](int *startOut) {
+        const QString &current = lines.at(line);
+        qsizetype start = qBound<qsizetype>(qsizetype(0), qsizetype(character), current.size());
+        if (start > 0 && (start >= current.size() || !isWordCharacter(current.at(start))))
+            --start;
+        if (start >= current.size() || !isWordCharacter(current.at(start)))
+            return QString();
+        qsizetype end = start;
+        while (start > 0 && isWordCharacter(current.at(start - 1)))
+            --start;
+        while (end < current.size() && isWordCharacter(current.at(end)))
+            ++end;
+        *startOut = static_cast<int>(start);
+        return current.mid(start, end - start);
+    };
+
+    if (id == QLatin1String("deleteUnused")) {
+        int start = 0;
+        const QString name = wordAtLine(&start);
+        static const QRegularExpression letLine(
+            QStringLiteral("^\\s*(?:pub\\s+)?(?:let|mut)\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)"));
+        const auto match = letLine.match(lines.at(line));
+        if (name.isEmpty() || !match.hasMatch() || match.captured(1) != name
+            || countOccurrences(text, name) != 1) {
+            setMessage(tr("Cannot delete %1: it is used elsewhere.").arg(name));
+            return false;
+        }
+        lines.removeAt(line);
+        if (!writeLines()) {
+            setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+            return false;
+        }
+        setMessage(tr("Deleted %1.").arg(name));
+        return true;
+    }
+
+    if (id == QLatin1String("declareVariable")) {
+        int start = 0;
+        const QString name = wordAtLine(&start);
+        if (name.isEmpty() || isKeyword(name)) {
+            setMessage(tr("Place the cursor on a name to declare it."));
+            return false;
+        }
+        const QString current = lines.at(line);
+        int indentEnd = 0;
+        while (indentEnd < current.size() && current.at(indentEnd).isSpace() && current.at(indentEnd) != QLatin1Char('\n'))
+            ++indentEnd;
+        lines.insert(line, current.left(indentEnd) + QStringLiteral("let ") + name
+                               + QStringLiteral(" := 0;"));
+        if (!writeLines()) {
+            setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+            return false;
+        }
+        setMessage(tr("Declared %1.").arg(name));
+        return true;
+    }
+
+    if (id == QLatin1String("removeImport")) {
+        static const QRegularExpression importLine(
+            QStringLiteral("^\\s*rolang::import::<[^>]+>\\s*(?://.*)?$"));
+        if (!importLine.match(lines.at(line)).hasMatch()) {
+            setMessage(tr("That line is not an import."));
+            return false;
+        }
+        lines.removeAt(line);
+        if (!writeLines()) {
+            setMessage(tr("Could not write %1.").arg(QFileInfo(path).fileName()));
+            return false;
+        }
+        setMessage(tr("Removed the import."));
+        return true;
+    }
+
+    setMessage(tr("Unknown quick fix."));
+    return false;
 }
 
 void Refactor::setMessage(const QString &message) {

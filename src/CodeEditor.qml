@@ -19,6 +19,7 @@ Item {
     readonly property bool editorActiveFocus: editor.activeFocus
     readonly property int selectionLength: Math.abs(editor.selectionEnd - editor.selectionStart)
     property var bracketPositions: []
+    property string extractError: ""
     property var breakpoints: []
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
@@ -197,6 +198,232 @@ Item {
         editor.insert(lineStart, declaration);
         editor.cursorPosition =
             lineStart + declaration.length + (start - lineStart) + newName.length;
+        editor.forceActiveFocus();
+        return 1;
+    }
+
+    // Extracts the selected full lines into a new top-level function.
+    // Free variables become parameters (types inferred from their
+    // declarations); assignments to outer variables are refused.
+    function extractFunction(newName) {
+        root.extractError = "";
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName))
+            return 0;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        if (start === end) {
+            root.extractError = qsTr("Select full lines to extract a function.");
+            return 0;
+        }
+        const fullText = editor.text;
+        const lineStart = fullText.lastIndexOf("\n", start - 1) + 1;
+        if (fullText.substring(lineStart, start).trim().length > 0) {
+            root.extractError = qsTr("Select full lines to extract a function.");
+            return 0;
+        }
+        let endLine = fullText.indexOf("\n", Math.max(lineStart, end - 1));
+        if (endLine < 0)
+            endLine = fullText.length;
+        if (fullText.substring(end, endLine).trim().length > 0 && end !== endLine) {
+            root.extractError = qsTr("Select full lines to extract a function.");
+            return 0;
+        }
+        const selected = fullText.substring(lineStart, endLine);
+        const lines = selected.split("\n");
+
+        const stripCode = (code) => {
+            let out = "";
+            let i = 0;
+            while (i < code.length) {
+                const ch = code.charAt(i);
+                if (ch === "/" && code.charAt(i + 1) === "/") {
+                    while (i < code.length && code.charAt(i) !== "\n") { out += " "; i++; }
+                } else if (ch === "/" && code.charAt(i + 1) === "*") {
+                    out += "  ";
+                    i += 2;
+                    while (i < code.length && !(code.charAt(i) === "*" && code.charAt(i + 1) === "/")) {
+                        out += code.charAt(i) === "\n" ? "\n" : " ";
+                        i++;
+                    }
+                    if (i < code.length) { out += "  "; i += 2; }
+                } else if (ch === '"' || ch === "'") {
+                    const quote = ch;
+                    out += " ";
+                    i++;
+                    while (i < code.length && code.charAt(i) !== quote && code.charAt(i) !== "\n") {
+                        if (code.charAt(i) === "\\") { out += "  "; i += 2; }
+                        else { out += " "; i++; }
+                    }
+                    if (i < code.length && code.charAt(i) === quote) { out += " "; i++; }
+                } else {
+                    out += ch;
+                    i++;
+                }
+            }
+            return out;
+        };
+        const stripped = stripCode(selected);
+        const strippedLines = stripped.split("\n");
+
+        const keywords = ["let", "mut", "return", "if", "else", "while", "for", "in",
+                          "break", "continue", "defer", "pub", "class", "enum",
+                          "interface", "roply", "consultate", "super", "true", "false",
+                          "build", "stack"];
+        const types = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize",
+                       "usize", "int", "f32", "f64", "float", "bool", "string", "str",
+                       "char", "void", "unit", "Result"];
+
+        for (let li = 0; li < strippedLines.length; li++) {
+            const trimmed = strippedLines[li].trim();
+            if (trimmed === "}}" || /^(pub\s+)?(build->|stack->)/.test(trimmed)) {
+                root.extractError = qsTr("Select lines inside a function body.");
+                return 0;
+            }
+        }
+
+        const declaredInside = {};
+        const declPattern = /\b(?:let\s+(?:mut\s+)?|for\s+)([A-Za-z_][A-Za-z0-9_]*)/g;
+        let declMatch;
+        while ((declMatch = declPattern.exec(stripped)) !== null)
+            declaredInside[declMatch[1]] = true;
+
+        const freeVars = [];
+        const wordPattern = /[A-Za-z_][A-Za-z0-9_]*/g;
+        let wordMatch;
+        while ((wordMatch = wordPattern.exec(stripped)) !== null) {
+            const word = wordMatch[0];
+            const at = wordMatch.index;
+            if (at > 0 && stripped.charAt(at - 1) === ".")
+                continue;
+            let after = at + word.length;
+            while (after < stripped.length && (stripped.charAt(after) === " " || stripped.charAt(after) === "\t"))
+                after++;
+            if (stripped.charAt(after) === "(")
+                continue;
+            if (keywords.indexOf(word) >= 0 || types.indexOf(word) >= 0)
+                continue;
+            if (declaredInside[word])
+                continue;
+            if (freeVars.indexOf(word) < 0)
+                freeVars.push(word);
+        }
+
+        const inferLiteral = (expr) => {
+            const value = expr.trim();
+            if (/^-?\d+$/.test(value))
+                return "i64";
+            if (/^-?\d+\.\d+$/.test(value))
+                return "f64";
+            if (/^".*"$/.test(value))
+                return "str";
+            if (value === "true" || value === "false")
+                return "bool";
+            return null;
+        };
+        const before = fullText.substring(0, lineStart);
+        const lookupType = (name) => {
+            const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            let match;
+            let lastType = null;
+            const typedLet = new RegExp("let\\s+(?:mut\\s+)?" + escaped + "\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*(?:<[^>]+>)?)\\s*=", "g");
+            while ((match = typedLet.exec(before)) !== null)
+                lastType = match[1];
+            if (lastType)
+                return lastType;
+            const param = new RegExp("\\b" + escaped + "\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*(?:<[^>]+>)?)\\s*[,)]", "g");
+            while ((match = param.exec(before)) !== null)
+                lastType = match[1];
+            if (lastType)
+                return lastType;
+            const plainLet = new RegExp("let\\s+(?:mut\\s+)?" + escaped + "\\s*:?=[^;]*?;([^\\n]*)", "g");
+            let lastInit = null;
+            while ((match = plainLet.exec(before)) !== null)
+                lastInit = match[0];
+            if (lastInit) {
+                const eq = lastInit.indexOf("=");
+                const inferred = inferLiteral(lastInit.substring(eq + 1).replace(/;\s*$/, ""));
+                if (inferred)
+                    return inferred;
+            }
+            if (new RegExp("\\bfor\\s+" + escaped + "\\s+in\\b").test(before))
+                return "i64";
+            return "i64";
+        };
+
+        const paramTypes = {};
+        for (let fi = 0; fi < freeVars.length; fi++) {
+            const name = freeVars[fi];
+            paramTypes[name] = lookupType(name);
+            const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const assign = new RegExp("(^|[^\\w.])" + escaped + "\\s*(\\+\\+|--|\\+=|-=|\\*=|/=|=(?!=))");
+            const postfix = new RegExp("(^|[^\\w.])" + escaped + "\\s*(\\+\\+|--)");
+            if (assign.test(stripped) || postfix.test(stripped)) {
+                root.extractError = qsTr("Cannot extract: %1 is modified inside the selection.").arg(name);
+                return 0;
+            }
+        }
+
+        let returnExpr = null;
+        let lastNonBlank = -1;
+        for (let li = 0; li < strippedLines.length; li++)
+            if (strippedLines[li].trim().length > 0)
+                lastNonBlank = li;
+        for (let li = 0; li < strippedLines.length; li++) {
+            const returnMatch = strippedLines[li].match(/^\s*return\b(.*)$/);
+            if (!returnMatch)
+                continue;
+            if (li !== lastNonBlank) {
+                root.extractError = qsTr("Place the return statement last when extracting.");
+                return 0;
+            }
+            returnExpr = returnMatch[1].trim().replace(/;\s*$/, "").trim();
+        }
+
+        let returnType = null;
+        if (returnExpr !== null && returnExpr.length > 0) {
+            returnType = inferLiteral(returnExpr);
+            if (!returnType && /^[A-Za-z_][A-Za-z0-9_]*$/.test(returnExpr))
+                returnType = paramTypes[returnExpr] || "i64";
+            if (!returnType)
+                returnType = "i64";
+        }
+
+        let commonIndent = Infinity;
+        for (let li = 0; li < lines.length; li++) {
+            if (lines[li].trim().length === 0)
+                continue;
+            const indent = lines[li].match(/^\s*/)[0].length;
+            if (indent < commonIndent)
+                commonIndent = indent;
+        }
+        if (commonIndent === Infinity)
+            commonIndent = 0;
+        const baseIndent = lines[0].match(/^\s*/)[0];
+        const bodyLines = lines.map(function(line) {
+            if (line.trim().length === 0)
+                return "";
+            let dedented = line;
+            let strip = 0;
+            while (strip < commonIndent && strip < dedented.length && dedented.charAt(strip) === " ")
+                strip++;
+            dedented = dedented.substring(strip);
+            return "    " + dedented;
+        });
+
+        const params = freeVars.map(function(name) { return name + ": " + paramTypes[name]; }).join(", ");
+        const signature = "build-> " + newName + "(" + params + ")"
+                          + (returnType ? " -> " + returnType : "") + " {";
+        const functionText = signature + "\n" + bodyLines.join("\n") + "\n}}\n";
+
+        const call = newName + "(" + freeVars.join(", ") + ")";
+        const replacement = baseIndent + (returnType ? "return " + call + ";" : call + ";");
+        editor.remove(lineStart, endLine);
+        editor.insert(lineStart, replacement);
+
+        const separator = editor.text.endsWith("\n") ? "\n" : "\n\n";
+        editor.insert(editor.text.length, separator + functionText);
+        editor.cursorPosition = lineStart + baseIndent.length
+                                + (returnType ? "return ".length : 0) + newName.length;
         editor.forceActiveFocus();
         return 1;
     }

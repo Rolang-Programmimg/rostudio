@@ -12,6 +12,7 @@ Rectangle {
     Accessible.role: Accessible.Pane
     property bool expanded: false
     property int currentTab: 0
+    property int currentProblem: -1
     signal toggleRequested()
     signal tabRequested(int tab)
     signal locationRequested(string path, int line, int column)
@@ -303,13 +304,18 @@ Rectangle {
             currentIndex: root.currentTab
 
             Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    spacing: 2
+
                 ListView {
                     id: list
                     objectName: "problemsList"
                     Accessible.name: qsTr("Problems")
                     Accessible.role: Accessible.List
-                    anchors.fill: parent
-                    anchors.margins: 2
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     clip: true
                     model: lsp.problems
                     spacing: 1
@@ -331,7 +337,10 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: lsp.revealProblem(row.index)
+                            onClicked: {
+                                root.currentProblem = row.index;
+                                lsp.revealProblem(row.index);
+                            }
                         }
 
                         RowLayout {
@@ -364,6 +373,38 @@ Rectangle {
                             }
                         }
                     }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: lsp.quickFixesFor(root.currentProblem).length > 0
+                    spacing: 6
+
+                    Label {
+                        text: qsTr("Quick fix:")
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: theme.accent
+                    }
+
+                    Repeater {
+                        model: lsp.quickFixesFor(root.currentProblem)
+
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.title
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            onClicked: {
+                                const fix = modelData;
+                                const ok = refactor.applyQuickFix(fix.id, fix.path, fix.line, fix.column);
+                                backend.reportMessage(refactor.message, !ok);
+                            }
+                        }
+                    }
+                }
                 }
 
                 Label {
