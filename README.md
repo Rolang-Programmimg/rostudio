@@ -240,6 +240,9 @@ app = "src/main.ro"
 
 - Undo/redo, selection, clipboard, IME, line numbers, current-line highlight,
   horizontal and vertical scrolling.
+- A **minimap** on the right edge (line-length bars, viewport indicator,
+  click/drag to scroll) and **indent guides** aligning nested blocks; both
+  toggle from the command palette and persist.
 - RoLang syntax highlighting: imports, keywords, types, function and class
   names, strings and chars, numbers, comments, operators, and `{format}`
   placeholders.
@@ -410,7 +413,7 @@ is complete.
 Step 6
 still needs a DAP adapter, log
 breakpoints, pause-while-running, exception breakpoints, and a debug console. Step 5 still needs
-folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
-a minimap. Step 4 still needs run configurations, interactive input,
+folding, multi-cursor editing, breadcrumbs, a structure view, and a
+settings/keymap layer. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 is
 complete.

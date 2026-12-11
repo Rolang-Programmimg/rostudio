@@ -92,6 +92,8 @@ ApplicationWindow {
         { title: qsTr("Search in project"), subtitle: "Ctrl+Shift+F", action: "searchProject" },
         { title: qsTr("Replace in project"), action: "replaceProject" },
         { title: qsTr("Code actions"), subtitle: "Ctrl+.", action: "codeActions" },
+        { title: qsTr("Toggle minimap"), action: "toggleMinimap" },
+        { title: qsTr("Toggle indent guides"), action: "toggleIndentGuides" },
         { title: qsTr("Syntax theme: Omarchy"), action: "syntaxTheme:omarchy" },
         { title: qsTr("Syntax theme: One Dark"), action: "syntaxTheme:onedark" },
         { title: qsTr("Syntax theme: Monokai"), action: "syntaxTheme:monokai" },
@@ -640,6 +642,10 @@ ApplicationWindow {
             win.showProjectSearch(true);
         } else if (action === "codeActions") {
             win.requestCodeActions();
+        } else if (action === "toggleMinimap") {
+            theme.setMinimapVisible(!theme.minimapVisible);
+        } else if (action === "toggleIndentGuides") {
+            theme.setIndentGuides(!theme.indentGuides);
         } else if (action.startsWith("syntaxTheme:")) {
             theme.setSyntaxTheme(action.substring(12));
         } else if (action === "comment") {
@@ -1086,6 +1092,8 @@ ApplicationWindow {
 
                         CodeEditor {
                             id: editor
+                            showMinimap: theme.minimapVisible
+                            showIndentGuides: theme.indentGuides
                             objectName: "codeEditor"
                             anchors.fill: parent
                             readOnly: win.showWelcome

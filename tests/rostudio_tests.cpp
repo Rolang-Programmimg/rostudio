@@ -1307,6 +1307,13 @@ private slots:
         QTemporaryDir dir;
         Theme theme(dir.path());
         QCOMPARE(theme.syntaxTheme(), QString("omarchy"));
+        QVERIFY(theme.minimapVisible());
+        QVERIFY(theme.indentGuides());
+        QSignalSpy minimapChanged(&theme, &Theme::minimapVisibleChanged);
+        theme.setMinimapVisible(false);
+        QVERIFY(!theme.minimapVisible());
+        QCOMPARE(minimapChanged.count(), 1);
+        theme.setMinimapVisible(true);
         QVERIFY(theme.syntaxThemes().contains(QString("monokai")));
         QVERIFY(theme.syntaxThemes().contains(QString("github-light")));
         theme.setSyntaxTheme(QStringLiteral("bogus"));
@@ -2416,6 +2423,14 @@ private slots:
         QTRY_VERIFY(!bottom->property("expanded").toBool());
         QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+F")));
         QTRY_COMPARE(bottom->property("currentTab").toInt(), 6);
+
+        auto *minimap = item(window->contentItem(), "minimap");
+        QVERIFY(minimap);
+        QTRY_VERIFY(minimap->property("visible").toBool());
+        theme.setMinimapVisible(false);
+        QTRY_VERIFY(!minimap->property("visible").toBool());
+        theme.setMinimapVisible(true);
+        QTRY_VERIFY(minimap->property("visible").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -118,6 +118,16 @@ int main(int argc, char *argv[]) {
 
     theme.setSyntaxTheme(settings.value(QStringLiteral("editor/syntaxTheme"), QStringLiteral("omarchy"))
                              .toString());
+    theme.setMinimapVisible(settings.value(QStringLiteral("editor/minimap"), true).toBool());
+    theme.setIndentGuides(settings.value(QStringLiteral("editor/indentGuides"), true).toBool());
+    QObject::connect(&theme, &Theme::minimapVisibleChanged, &settings, [&settings, &theme] {
+        settings.setValue(QStringLiteral("editor/minimap"), theme.minimapVisible());
+        settings.sync();
+    });
+    QObject::connect(&theme, &Theme::indentGuidesChanged, &settings, [&settings, &theme] {
+        settings.setValue(QStringLiteral("editor/indentGuides"), theme.indentGuides());
+        settings.sync();
+    });
     QObject::connect(&theme, &Theme::syntaxThemeChanged, &settings, [&settings, &theme] {
         settings.setValue(QStringLiteral("editor/syntaxTheme"), theme.syntaxTheme());
         settings.sync();

@@ -21,6 +21,8 @@ class Theme : public QObject {
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(QString syntaxTheme READ syntaxTheme NOTIFY syntaxThemeChanged)
+    Q_PROPERTY(bool minimapVisible READ minimapVisible NOTIFY minimapVisibleChanged)
+    Q_PROPERTY(bool indentGuides READ indentGuides NOTIFY indentGuidesChanged)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -38,6 +40,10 @@ public:
     QString syntaxTheme() const { return m_syntaxTheme; }
     Q_INVOKABLE void setSyntaxTheme(const QString &name);
     Q_INVOKABLE QStringList syntaxThemes() const;
+    bool minimapVisible() const { return m_minimapVisible; }
+    Q_INVOKABLE void setMinimapVisible(bool visible);
+    bool indentGuides() const { return m_indentGuides; }
+    Q_INVOKABLE void setIndentGuides(bool guides);
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -48,6 +54,8 @@ public:
 signals:
     void changed();
     void syntaxThemeChanged();
+    void minimapVisibleChanged();
+    void indentGuidesChanged();
 
 private:
     QColor color(const QString &key) const;
@@ -56,6 +64,8 @@ private:
 
     QString m_directory;
     QString m_syntaxTheme = QStringLiteral("omarchy");
+    bool m_minimapVisible = true;
+    bool m_indentGuides = true;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
     QFileSystemWatcher m_watcher;

@@ -133,6 +133,20 @@ void Theme::setSyntaxTheme(const QString &name) {
     emit changed();
 }
 
+void Theme::setMinimapVisible(bool visible) {
+    if (visible == m_minimapVisible)
+        return;
+    m_minimapVisible = visible;
+    emit minimapVisibleChanged();
+}
+
+void Theme::setIndentGuides(bool guides) {
+    if (guides == m_indentGuides)
+        return;
+    m_indentGuides = guides;
+    emit indentGuidesChanged();
+}
+
 void Theme::refreshRounding() {
     if (m_hyprctl.isEmpty())
         return;

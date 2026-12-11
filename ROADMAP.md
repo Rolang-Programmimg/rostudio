@@ -85,9 +85,10 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Project-wide search and replace (Ctrl+Shift+F): plain or regex, case and
   whole-word toggles, results capped at 1000, replace-all across open buffers
   and closed files with regex backreferences.
-- Still to add: code folding, indent guides, multi-cursor editing,
-  breadcrumbs, structure view, minimap/overview ruler, and a settings/keymap
-  layer.
+- Minimap with click/drag scrolling and indent guides (both toggleable and
+  persisted).
+- Still to add: code folding, multi-cursor editing, breadcrumbs, structure
+  view, and a settings/keymap layer.
 
 ## Step 6 — debugger (core done)
 

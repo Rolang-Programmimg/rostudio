@@ -21,6 +21,8 @@ Item {
     property var bracketPositions: []
     property string extractError: ""
     property var breakpoints: []
+    property bool showMinimap: true
+    property bool showIndentGuides: true
     property var breakpointConditions: []
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
@@ -842,8 +844,70 @@ Item {
         height: root.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        onContentYChanged: {
+            indentGuides.requestPaint();
+            minimapCanvas.requestPaint();
+        }
+        onContentHeightChanged: minimapCanvas.requestPaint()
+        onWidthChanged: minimapCanvas.requestPaint()
+        onHeightChanged: minimapCanvas.requestPaint()
         contentWidth: Math.max(width, editor.contentWidth + editor.leftPadding + editor.rightPadding + 12)
         contentHeight: Math.max(height, editor.contentHeight + editor.topPadding + editor.bottomPadding + 12)
+
+        Canvas {
+            id: indentGuides
+            objectName: "indentGuides"
+            x: 0
+            y: 0
+            width: editor.width
+            height: editor.height
+            visible: root.showIndentGuides
+            onVisibleChanged: requestPaint()
+
+            TextMetrics {
+                id: charMetrics
+                font: editor.font
+                text: "M"
+            }
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                if (!visible)
+                    return;
+                const advance = charMetrics.advanceWidth > 0
+                                ? charMetrics.advanceWidth : editor.font.pixelSize * 0.6;
+                ctx.strokeStyle = Qt.alpha(theme.colors.selection, 0.55);
+                ctx.lineWidth = 1;
+                let pos = editor.positionAt(0, scroll.contentY);
+                if (pos < 0)
+                    pos = 0;
+                let lineStart = editor.text.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
+                let guard = 0;
+                while (lineStart <= editor.text.length && guard++ < 500) {
+                    const rect = editor.positionToRectangle(lineStart);
+                    if (rect.y > scroll.contentY + scroll.height)
+                        break;
+                    const lineEnd = editor.text.indexOf("\n", lineStart);
+                    const lineText = editor.text.substring(lineStart,
+                                                           lineEnd < 0 ? editor.text.length : lineEnd);
+                    const indent = lineText.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+                    const levels = Math.floor(indent / 4);
+                    if (levels > 0) {
+                        ctx.beginPath();
+                        for (let level = 1; level <= levels; level++) {
+                            const x = editor.leftPadding + (level * 4 - 1) * advance + advance / 2;
+                            ctx.moveTo(x, rect.y);
+                            ctx.lineTo(x, rect.y + rect.height);
+                        }
+                        ctx.stroke();
+                    }
+                    if (lineEnd < 0)
+                        break;
+                    lineStart = lineEnd + 1;
+                }
+            }
+        }
 
         TextEdit {
             id: editor
@@ -873,6 +937,8 @@ Item {
             onTextChanged: {
                 root.edited();
                 root.updateBracketMatches();
+                indentGuides.requestPaint();
+                minimapCanvas.requestPaint();
             }
             onCursorPositionChanged: {
                 root.ensureCursorVisible();
@@ -935,6 +1001,95 @@ Item {
         }
         ScrollBar.horizontal: ScrollBar {
             policy: ScrollBar.AsNeeded
+        }
+    }
+
+    Item {
+        id: minimap
+        objectName: "minimap"
+        visible: root.showMinimap && !root.readOnly
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: 92
+        z: 30
+        Accessible.name: qsTr("Minimap")
+        Accessible.role: Accessible.List
+
+        Rectangle {
+            anchors.fill: parent
+            color: theme.background
+            opacity: 0.82
+        }
+        Rectangle {
+            anchors.left: parent.left
+            width: 1
+            height: parent.height
+            color: theme.colors.selection
+            opacity: 0.7
+        }
+
+        Canvas {
+            id: minimapCanvas
+            objectName: "minimapCanvas"
+            anchors.fill: parent
+            onVisibleChanged: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                if (width <= 0 || height <= 0 || editor.contentHeight <= 0)
+                    return;
+                const totalLines = Math.max(1, editor.lineCount);
+                const maxBars = Math.max(1, Math.floor(height));
+                const stride = Math.max(1, Math.ceil(totalLines / maxBars));
+                const text = editor.text;
+                let maxLen = 1;
+                const bars = [];
+                let pos = 0;
+                for (let idx = 0; idx < totalLines; idx++) {
+                    const nl = text.indexOf("\n", pos);
+                    const lineEnd = nl < 0 ? text.length : nl;
+                    if (idx % stride === 0) {
+                        const raw = text.substring(pos, lineEnd);
+                        const trimmed = raw.trim();
+                        bars.push({ line: idx, len: trimmed.length,
+                                    comment: /^\s*\/\//.test(raw) });
+                        if (trimmed.length > maxLen)
+                            maxLen = trimmed.length;
+                    }
+                    pos = nl < 0 ? text.length : nl + 1;
+                }
+                const barH = Math.max(1, height / totalLines * 0.72);
+                for (let bi = 0; bi < bars.length; bi++) {
+                    const bar = bars[bi];
+                    const y = bar.line / totalLines * height;
+                    const bw = 4 + (bar.len / maxLen) * (width - 16);
+                    ctx.fillStyle = bar.line === root.cursorLine - 1
+                                    ? theme.accent
+                                    : bar.comment ? Qt.alpha(theme.colors.green, 0.55)
+                                                  : Qt.alpha(theme.foreground, 0.32);
+                    ctx.fillRect(6, y, bw, barH);
+                }
+                const vy = scroll.contentY / editor.contentHeight * height;
+                const vh = Math.max(18, scroll.height / editor.contentHeight * height);
+                ctx.strokeStyle = theme.accent;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(1, vy, width - 2, vh);
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+
+            function jump(mouse) {
+                const fraction = Math.max(0, Math.min(1, mouse.y / minimap.height));
+                scroll.contentY = fraction * editor.contentHeight;
+            }
+
+            onPressed: function(mouse) { jump(mouse); }
+            onPositionChanged: function(mouse) { if (pressed) jump(mouse); }
         }
     }
 
