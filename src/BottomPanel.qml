@@ -8,6 +8,8 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     objectName: "bottomPanel"
+    Accessible.name: qsTr("Tool window")
+    Accessible.role: Accessible.Pane
     property bool expanded: false
     property int currentTab: 0
     signal toggleRequested()
@@ -221,6 +223,8 @@ Rectangle {
 
                 Label {
                     text: root.expanded ? "▾" : "▸"
+                    Accessible.name: qsTr("Toggle tool window")
+                    Accessible.role: Accessible.Button
                     font.pixelSize: 12
                     color: theme.colors.muted || theme.foreground
 
@@ -243,6 +247,8 @@ Rectangle {
                 ListView {
                     id: list
                     objectName: "problemsList"
+                    Accessible.name: qsTr("Problems")
+                    Accessible.role: Accessible.List
                     anchors.fill: parent
                     anchors.margins: 2
                     clip: true
@@ -391,6 +397,8 @@ Rectangle {
 
                     ListView {
                         objectName: "testsList"
+                        Accessible.name: qsTr("Tests")
+                        Accessible.role: Accessible.List
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(120, Math.max(28, tests.total * 28))
                         clip: true
@@ -633,6 +641,8 @@ Rectangle {
                             ListView {
                                 id: gitFiles
                                 objectName: "gitFiles"
+                                Accessible.name: qsTr("Changes")
+                                Accessible.role: Accessible.List
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true

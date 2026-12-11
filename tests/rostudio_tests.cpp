@@ -24,6 +24,7 @@
 
 #include "backend.h"
 #include "cli.h"
+#include "recovery.h"
 #include "refactor.h"
 #include "filepicker.h"
 #include "gitclient.h"
@@ -1038,6 +1039,90 @@ private slots:
         QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
     }
 
+    void recoveryRestoresUnsavedWorkAndForgetsSavedFiles() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("main.ro");
+        const QString recoveryDir = dir.filePath("recovery");
+        QVERIFY(write(file, "let saved := 1;\n"));
+
+        {
+            Backend backend;
+            QVERIFY(backend.openPath(file));
+            backend.setText(QString("let recovered := 2;\n"));
+            backend.setCursorPosition(4);
+            Recovery recovery(&backend, recoveryDir);
+            recovery.capture();
+            QCOMPARE(recovery.count(), 0);
+        }
+        QVERIFY(QFileInfo::exists(recoveryDir + "/manifest.json"));
+
+        Backend backend;
+        QVERIFY(backend.openPath(file));
+        QCOMPARE(backend.text(), QString("let saved := 1;\n"));
+        Recovery recovery(&backend, recoveryDir);
+        QCOMPARE(recovery.count(), 1);
+        QCOMPARE(recovery.names(), QStringList{QString("main.ro")});
+        QCOMPARE(recovery.restoreAll(), 1);
+        QCOMPARE(backend.text(), QString("let recovered := 2;\n"));
+        QCOMPARE(backend.cursorPosition(), 4);
+        QVERIFY(backend.modified());
+        QCOMPARE(recovery.count(), 0);
+
+        QVERIFY(backend.save());
+        recovery.capture();
+        Backend saved;
+        QVERIFY(saved.openPath(file));
+        Recovery afterSave(&saved, recoveryDir);
+        QCOMPARE(afterSave.count(), 0);
+
+        const QString gone = dir.filePath("gone.ro");
+        QVERIFY(write(gone, "let disk := 1;\n"));
+        Backend source;
+        QVERIFY(source.openPath(gone));
+        source.setText(QString("let gone := 3;\n"));
+        Recovery goneRecovery(&source, recoveryDir);
+        goneRecovery.capture();
+        QVERIFY(QFile::remove(gone));
+
+        Backend restored;
+        Recovery again(&restored, recoveryDir);
+        QCOMPARE(again.count(), 1);
+        QCOMPARE(again.restoreAll(), 1);
+        QCOMPARE(restored.text(), QString("let gone := 3;\n"));
+        QVERIFY(!restored.hasFile());
+        QVERIFY(restored.message().contains(QString("no longer on disk")));
+    }
+
+    void recoveryDiscardsAndRestoresUntitledDrafts() {
+        QTemporaryDir dir;
+        const QString recoveryDir = dir.filePath("recovery");
+        {
+            Backend backend;
+            backend.setText(QString("let draft := 1;\n"));
+            Recovery recovery(&backend, recoveryDir);
+            recovery.capture();
+        }
+
+        Backend discarded;
+        Recovery recovery(&discarded, recoveryDir);
+        QCOMPARE(recovery.count(), 1);
+        recovery.discardAll();
+        QCOMPARE(recovery.count(), 0);
+        QVERIFY(!QFileInfo::exists(recoveryDir + "/manifest.json"));
+
+        Backend backend;
+        backend.setText(QString("let draft := 9;\n"));
+        Recovery again(&backend, recoveryDir);
+        again.capture();
+        Backend next;
+        Recovery loaded(&next, recoveryDir);
+        QCOMPARE(loaded.names().first(), QString("Untitled 1"));
+        QCOMPARE(loaded.restoreAll(), 1);
+        QCOMPARE(next.text(), QString("let draft := 9;\n"));
+        QVERIFY(next.modified());
+        QVERIFY(!next.hasFile());
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1209,6 +1294,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1226,6 +1312,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1338,6 +1425,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
         lsp.start();
@@ -1360,6 +1448,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1416,6 +1505,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -1434,6 +1524,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1465,6 +1556,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -1483,6 +1575,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1497,6 +1590,75 @@ private slots:
         backend.checkExternalChanges();
         QTRY_COMPARE(editor->property("text").toString(), QString("let external := 2;\n"));
         QVERIFY(!backend.modified());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void windowOffersRecoveredWork() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("recovered.ro");
+        const QString recoveryDir = dir.filePath("recovery");
+        QVERIFY(write(file, "let saved := 1;\n"));
+        {
+            Backend crashed;
+            QVERIFY(crashed.openPath(file));
+            crashed.setText(QString("let recovered := 2;\n"));
+            Recovery snapshot(&crashed, recoveryDir);
+            snapshot.capture();
+        }
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, recoveryDir);
+        QVERIFY(backend.openPath(file));
+        QCOMPARE(recovery.count(), 1);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
+        engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *dialog = window->findChild<QObject *>("recoveryDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(backend.text(), QString("let saved := 1;\n"));
+
+        auto *restore = buttonWithText(window, QStringLiteral("Restore"));
+        QVERIFY(restore);
+        QVERIFY(QMetaObject::invokeMethod(restore, "clicked"));
+        QTRY_COMPARE(backend.text(), QString("let recovered := 2;\n"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QVERIFY(backend.modified());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
@@ -1518,6 +1680,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1535,6 +1698,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

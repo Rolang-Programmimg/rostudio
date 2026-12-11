@@ -49,6 +49,7 @@ Rectangle {
 
             ToolButton {
                 text: "▶"
+                Accessible.name: qsTr("Continue")
                 font.pixelSize: 13
                 focusPolicy: Qt.NoFocus
                 enabled: debug.paused
@@ -90,6 +91,7 @@ Rectangle {
             Item { Layout.fillWidth: true }
             ToolButton {
                 text: "■"
+                Accessible.name: qsTr("Stop debugging")
                 font.pixelSize: 11
                 focusPolicy: Qt.NoFocus
                 Material.roundedScale: theme.radius

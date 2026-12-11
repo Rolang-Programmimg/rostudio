@@ -38,7 +38,7 @@ ApplicationWindow {
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
-                                        || renameDialog.opened
+                                        || renameDialog.opened || recoveryDialog.opened
     readonly property var commandItems: [
         { title: qsTr("New file"), subtitle: "Ctrl+N", action: "new" },
         { title: qsTr("Open file"), subtitle: "Ctrl+O", action: "open" },
@@ -441,7 +441,7 @@ ApplicationWindow {
             help.close();
             return;
         }
-        if (discardDialog.opened) {
+        if (discardDialog.opened || recoveryDialog.opened) {
             close.accepted = false;
             return;
         }
@@ -740,6 +740,7 @@ ApplicationWindow {
                                             Layout.preferredWidth: 24
                                             Layout.preferredHeight: 24
                                             text: "×"
+                                            Accessible.name: qsTr("Close tab")
                                             font.pixelSize: 15
                                             focusPolicy: Qt.NoFocus
                                             Material.roundedScale: theme.radius
@@ -754,6 +755,7 @@ ApplicationWindow {
                                 Layout.preferredHeight: 28
                                 Layout.alignment: Qt.AlignBottom
                                 text: "+"
+                                Accessible.name: qsTr("New file")
                                 font.pixelSize: 17
                                 focusPolicy: Qt.NoFocus
                                 Material.roundedScale: theme.radius
@@ -1014,6 +1016,7 @@ ApplicationWindow {
 
                     Label {
                         objectName: "statusMessage"
+                        Accessible.name: qsTr("Status")
                         Layout.fillWidth: true
                         text: win.statusText
                         elide: Text.ElideRight
@@ -1130,6 +1133,91 @@ ApplicationWindow {
                     enabled: /^[A-Za-z_][A-Za-z0-9_]*$/.test(renameField.text)
                     Material.roundedScale: theme.radius
                     onClicked: win.applyRename()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: recoveryDialog
+        objectName: "recoveryDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 460
+        title: qsTr("Recovered work")
+        closePolicy: Popup.NoAutoClose
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: restoreRecovered.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 400
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                Layout.fillWidth: true
+                text: recovery.count === 1
+                      ? qsTr("Unsaved work was found for %1.").arg(recovery.names.length > 0
+                                                                   ? recovery.names[0] : "")
+                      : qsTr("Unsaved work was found for %1 documents.").arg(recovery.count)
+                wrapMode: Text.Wrap
+                color: theme.foreground
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: recovery.count > 1
+                text: recovery.names.join("\n")
+                wrapMode: Text.Wrap
+                maximumLineCount: 6
+                elide: Text.ElideRight
+                font.pixelSize: 12
+                color: theme.colors.muted || theme.foreground
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Restore it, or discard it. Nothing is applied until you choose.")
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                color: theme.colors.muted || theme.foreground
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Discard")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    Accessible.name: qsTr("Discard recovered work")
+                    onClicked: {
+                        recovery.discardAll();
+                        recoveryDialog.close();
+                        editor.forceActiveFocus();
+                    }
+                }
+                Button {
+                    id: restoreRecovered
+                    text: qsTr("Restore")
+                    highlighted: true
+                    Material.roundedScale: theme.radius
+                    Accessible.name: qsTr("Restore recovered work")
+                    onClicked: {
+                        recovery.restoreAll();
+                        recoveryDialog.close();
+                        editor.forceActiveFocus();
+                    }
                 }
             }
         }
@@ -1518,6 +1606,8 @@ ApplicationWindow {
             backend.openPath(workspace.entryPath);
         }
         win.loadingEditor = false;
+        if (recovery.count > 0)
+            recoveryDialog.open();
     }
 
     Component.onDestruction: highlighter.detach()

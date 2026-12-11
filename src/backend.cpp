@@ -469,15 +469,15 @@ QString Backend::textAtPath(const QString &path) const {
     return index >= 0 ? m_documents.at(index).text : QString();
 }
 
-bool Backend::replaceTextAtPath(const QString &path, const QString &text) {
+bool Backend::replaceTextAtPath(const QString &path, const QString &text, int cursor) {
     const int index = indexOfPath(path);
     if (index < 0)
         return false;
     Document &document = m_documents[index];
-    if (document.text == text)
+    if (document.text == text && (cursor < 0 || document.cursorPosition == cursor))
         return true;
     document.text = text;
-    document.cursorPosition = qBound(0, document.cursorPosition, text.size());
+    document.cursorPosition = qBound(0, cursor < 0 ? document.cursorPosition : cursor, text.size());
     m_tabs->refresh(index);
     emit documentTextChanged(document.filePath, text);
     emit modifiedCountChanged();
@@ -635,6 +635,41 @@ void Backend::setMessage(const QString &text, bool error) {
 
 void Backend::setFilePickerMessage(const QString &text) {
     setMessage(text, true);
+}
+
+QVector<Document> Backend::dirtyDocuments() const {
+    QVector<Document> dirty;
+    for (const Document &document : m_documents)
+        if (document.modified() && !(document.filePath.isEmpty() && document.text.isEmpty()))
+            dirty.append(document);
+    return dirty;
+}
+
+bool Backend::restoreRecovered(const QString &path, const QString &text, int cursorPosition) {
+    if (path.isEmpty()) {
+        newDocument();
+        setText(text);
+        setCursorPosition(cursorPosition);
+        return current() && current()->text == text;
+    }
+
+    if (indexOfPath(path) < 0) {
+        if (!QFileInfo::exists(path) || !openPath(path)) {
+            newDocument();
+            setText(text);
+            setCursorPosition(cursorPosition);
+            setMessage(tr("Recovered %1, which is no longer on disk.").arg(QFileInfo(path).fileName()),
+                       true);
+            return current() && current()->text == text;
+        }
+    } else {
+        activate(indexOfPath(path));
+    }
+
+    if (!replaceTextAtPath(path, text, cursorPosition))
+        return false;
+    setCursorPosition(cursorPosition);
+    return true;
 }
 
 void Backend::rememberDiskState(Document &document) {

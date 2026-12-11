@@ -23,6 +23,7 @@
 #include "gitclient.h"
 #include "lspclient.h"
 #include "portalfilepicker.h"
+#include "recovery.h"
 #include "refactor.h"
 #include "runner.h"
 #include "testrunner.h"
@@ -66,6 +67,7 @@ int main(int argc, char *argv[]) {
     DebugClient debug(&backend, &workspace);
     Refactor refactor(&backend, &workspace);
     GitClient git(&backend, &workspace);
+    Recovery recovery(&backend);
     QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
     QObject::connect(&runner, &Runner::checkDiagnosticsReady, &lsp,
                      [&lsp](const QVector<LspDiagnostic> &diagnostics) {
@@ -91,6 +93,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("debug", &debug);
     engine.rootContext()->setContextProperty("refactor", &refactor);
     engine.rootContext()->setContextProperty("git", &git);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;
@@ -107,6 +110,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&backend, &Backend::documentChanged, &app, saveSession);
     QObject::connect(&backend, &Backend::currentIndexChanged, &app, saveSession);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, saveSession);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &recovery, &Recovery::capture);
 
     // `rostudio file.ro` opens the file before the window appears, so it is
     // there on the first frame instead of popping in after the welcome state.

@@ -72,7 +72,9 @@ public:
     Q_INVOKABLE void setText(const QString &text);
     Q_INVOKABLE void replaceCurrentText(const QString &text);
     Q_INVOKABLE QString textAtPath(const QString &path) const;
-    Q_INVOKABLE bool replaceTextAtPath(const QString &path, const QString &text);
+    Q_INVOKABLE bool replaceTextAtPath(const QString &path, const QString &text, int cursor = -1);
+    QVector<Document> dirtyDocuments() const;
+    bool restoreRecovered(const QString &path, const QString &text, int cursorPosition);
     Q_INVOKABLE void setCursorPosition(int position);
     Q_INVOKABLE void setScrollPosition(qreal x, qreal y);
     Q_INVOKABLE void clearMessage();

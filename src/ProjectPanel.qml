@@ -82,6 +82,7 @@ Rectangle {
                         Layout.preferredWidth: 26
                         Layout.preferredHeight: 26
                         text: "⋯"
+                        Accessible.name: qsTr("Open folder")
                         font.pixelSize: 16
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
@@ -133,6 +134,8 @@ Rectangle {
         TreeView {
             id: tree
             objectName: "projectTree"
+            Accessible.name: qsTr("Project")
+            Accessible.role: Accessible.List
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

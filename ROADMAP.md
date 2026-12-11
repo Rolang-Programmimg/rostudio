@@ -109,5 +109,9 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   unsaved edits; a 20 MB open limit and a highlighting cutoff for large files.
 - 100k-line open test, a self-contained `bin/release` tarball with `install.sh`,
   translated desktop metadata, CI, README screenshots, and install docs.
-- Still to add: crash recovery and autosave backups, a full accessibility pass,
-  and publishing the release artifact/package.
+- Crash recovery: debounced and periodic autosave snapshots of dirty buffers,
+  offered back with an explicit Restore/Discard prompt on the next launch;
+  saved buffers drop their snapshot and missing files return as untitled tabs.
+- Accessibility names and roles for the editor, tool windows, lists, status
+  bar, and icon-only controls.
+- Still to add: publishing the release artifact and package updates.

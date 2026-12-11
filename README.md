@@ -3,7 +3,7 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio showing Git changes, a diff, and commit controls](docs/rostudio.png)
+![RoStudio offering to restore recovered unsaved work after a crash](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
@@ -15,7 +15,8 @@ output. **Step 7** was refactoring and tests: project-wide rename and a test
 runner that shows pass/fail and jumps to a failing line. **Step 8** was project
 and version-control tooling: a Git status/diff/stage/commit panel and manifest
 metadata. **Step 9** is shipping: agent-driveable CLI commands with JSON,
-external-change detection, large-file guard rails, and a release tarball.
+external-change detection, large-file guard rails, crash recovery with autosave
+backups, an accessibility pass, and a release tarball.
 Package management, custom tasks, extract/inline, quick fixes, DAP
 compatibility, watches, project-wide search, and completion follow in the
 [roadmap](ROADMAP.md).
@@ -40,6 +41,13 @@ compatibility, watches, project-wide search, and completion follow in the
   overrides the limit for tests and unusual workflows.
 - Syntax highlighting stops above one million characters, keeping very large
   files responsive.
+- Dirty documents are autosaved to a private recovery directory shortly after
+  each edit, periodically, and on quit. If the IDE crashes, the next launch
+  offers **Restore** or **Discard**; nothing is applied silently. A clean save
+  drops the snapshot, and a snapshot whose file was deleted on disk comes back
+  as an untitled tab.
+- The editor, tool windows, project tree, Problems/Tests/Changes lists, status
+  bar, and icon-only controls carry accessible names and roles.
 
 ### Version control
 
@@ -277,6 +285,9 @@ the RoLang repository (`make install`) is enough.
   Git panel.
 - `src/cli.{h,cpp}` implements the windowless `check`, `format`, and `run`
   commands, normalizes `rolang check --json`, and keeps machine output on stdout.
+- `src/recovery.{h,cpp}` snapshots dirty documents under the app-data
+  `recovery/` directory and offers them back through the recovery dialog;
+  `Backend::dirtyDocuments()` and `Backend::restoreRecovered()` feed it.
 - `bin/release` runs the tests, stages the binary, desktop file, icon, licence,
   and README, and writes a versioned tarball with an `install.sh`.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
@@ -293,8 +304,8 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 9 still needs crash recovery and autosave backups, a full accessibility
-pass, and the release workflow around publishing the tarball and package. Step 8
+Step 9 still needs the release workflow around publishing the tarball and
+package. Step 8
 still needs package/dependency management for `rolang.toml` projects, a custom
 task runner, and build-target selection. Step 7 still needs extract
 function/variable, inline, safe delete, quick fixes from the checker,
