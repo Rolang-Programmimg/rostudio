@@ -33,6 +33,12 @@ const QSet<QString> &keywords() {
         "enum",  "interface", "consultate", "super",   "return", "if",     "else",
         "while", "for",     "in",      "break",      "continue", "defer", "true",
         "false", "self",    "match",   "where",
+        // flipper mod (rolang::mod::<flipper>): device + statement words
+        "flipper", "subghz", "rfid", "nfc", "mifare", "infrared", "ibutton",
+        "badusb", "listen", "analyze", "record", "replay", "emulate", "scan",
+        "capture", "inject", "terminal", "ssh", "wireguard", "openvpn",
+        "ikev2", "hotspot", "nvme", "sdr", "cellular", "satellite", "kodi",
+        "plex", "bluetooth", "dhcp", "firewall", "hotspot",
     };
     return words;
 }
