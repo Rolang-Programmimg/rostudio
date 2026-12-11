@@ -62,6 +62,7 @@ ApplicationWindow {
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
         { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
         { title: qsTr("Show Git"), subtitle: "Ctrl+Shift+G", action: "showGit" },
+        { title: qsTr("Show tasks"), subtitle: "Ctrl+Alt+Shift+T", action: "showTasks" },
         { title: qsTr("Refresh Git status"), action: "refreshGit" },
         { title: qsTr("Stage all changes"), action: "stageAll" },
         { title: qsTr("Unstage all changes"), action: "unstageAll" },
@@ -228,11 +229,11 @@ ApplicationWindow {
 
     function revealGit() {
         win.problemsOpen = true;
-        win.bottomTab = 3;
+        win.bottomTab = 4;
     }
 
     function showGit() {
-        if (win.problemsOpen && win.bottomTab === 3) {
+        if (win.problemsOpen && win.bottomTab === 4) {
             win.problemsOpen = false;
             return;
         }
@@ -240,8 +241,27 @@ ApplicationWindow {
         git.refresh();
     }
 
+    function revealTasks() {
+        win.problemsOpen = true;
+        win.bottomTab = 3;
+    }
+
+    function showTasks() {
+        if (win.problemsOpen && win.bottomTab === 3) {
+            win.problemsOpen = false;
+            return;
+        }
+        win.revealTasks();
+        tasks.refresh();
+    }
+
     function openCommandPalette() {
-        commandPalette.openWith(win.commandItems, qsTr("Type a command…"));
+        tasks.refresh();
+        const taskItems = tasks.taskList().map(function(task) {
+            return { title: qsTr("Run task %1").arg(task.name), subtitle: task.command,
+                     action: "task:" + task.name };
+        });
+        commandPalette.openWith(win.commandItems.concat(taskItems), qsTr("Type a command…"));
     }
 
     function openQuickOpen() {
@@ -368,6 +388,11 @@ ApplicationWindow {
             win.showTests();
         } else if (action === "showGit") {
             win.showGit();
+        } else if (action === "showTasks") {
+            win.showTasks();
+        } else if (action.startsWith("task:")) {
+            win.revealTasks();
+            tasks.runTaskByName(action.substring(5));
         } else if (action === "refreshGit") {
             win.revealGit();
             git.refresh();
@@ -400,6 +425,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.showProblems() }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: !win.dialogOpen; onActivated: win.showTests() }
     Shortcut { sequence: "Ctrl+Shift+G"; enabled: !win.dialogOpen; onActivated: win.showGit() }
+    Shortcut { sequence: "Ctrl+Alt+Shift+T"; enabled: !win.dialogOpen; onActivated: win.showTasks() }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.dialogOpen && !tests.running; onActivated: win.runTests() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
     Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: win.runAction("run") }
@@ -590,6 +616,13 @@ ApplicationWindow {
                         Material.roundedScale: theme.radius
                         enabled: !runner.running && !debug.active
                         onClicked: runner.build()
+                    }
+                    ToolButton {
+                        text: qsTr("Tasks")
+                        font.pixelSize: 13
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        onClicked: win.showTasks()
                     }
                     ToolButton {
                         text: qsTr("Git")
@@ -947,6 +980,8 @@ ApplicationWindow {
                             win.bottomTab = tab;
                             win.problemsOpen = true;
                             if (tab === 3)
+                                tasks.refresh();
+                            else if (tab === 4)
                                 git.refresh();
                         }
                     }
@@ -1313,6 +1348,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Shift+T", action: qsTr("Show tests") },
                     { keys: "Ctrl+Alt+T", action: qsTr("Run all tests") },
                     { keys: "Ctrl+Shift+G", action: qsTr("Show Git") },
+                    { keys: "Ctrl+Alt+Shift+T", action: qsTr("Show tasks") },
                     { keys: "F5", action: qsTr("Run or continue") },
                     { keys: "Shift+F9", action: qsTr("Debug") },
                     { keys: "F9", action: qsTr("Toggle breakpoint") },
@@ -1544,6 +1580,15 @@ ApplicationWindow {
 
         function onJumpRequested(path, line, column) {
             editor.goToLocation(line, column);
+        }
+    }
+
+    Connections {
+        target: tasks
+
+        function onRunningChanged() {
+            if (tasks.running)
+                win.revealTasks();
         }
     }
 

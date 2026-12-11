@@ -39,6 +39,9 @@ public:
     Q_INVOKABLE void run();
     Q_INVOKABLE void check();
     Q_INVOKABLE void build();
+    // Run or bundle one manifest target (`[targets]` in rolang.toml).
+    Q_INVOKABLE void runTarget(const QString &path);
+    Q_INVOKABLE void buildTarget(const QString &path);
     Q_INVOKABLE void formatDocument();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void rerun();

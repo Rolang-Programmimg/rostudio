@@ -3,6 +3,7 @@
 #include <QFileSystemModel>
 #include <QModelIndex>
 #include <QObject>
+#include <utility>
 
 class FilePicker;
 
@@ -45,6 +46,10 @@ public:
     Q_INVOKABLE void prefetch(const QModelIndex &index);
     Q_INVOKABLE QVariantList projectFiles() const;
     Q_INVOKABLE QVariantList testFiles() const;
+    // `[tasks]` and `[targets]` sections from rolang.toml, in manifest order.
+    // A task is {name, command}; a target is {name, path, relative}.
+    Q_INVOKABLE QVariantList manifestTasks() const;
+    Q_INVOKABLE QVariantList manifestTargets() const;
     Q_INVOKABLE void activateIndex(const QModelIndex &index);
     Q_INVOKABLE void refresh();
 
@@ -67,4 +72,6 @@ private:
     QString m_manifestPath;
     QString m_entryPath;
     QString m_message;
+    QVector<std::pair<QString, QString>> m_tasks;
+    QVector<std::pair<QString, QString>> m_targets;
 };

@@ -28,6 +28,7 @@
 #include "runner.h"
 #include "testrunner.h"
 #include "syntaxhighlighter.h"
+#include "taskrunner.h"
 #include "theme.h"
 #include "translator.h"
 #include "workspace.h"
@@ -68,6 +69,7 @@ int main(int argc, char *argv[]) {
     Refactor refactor(&backend, &workspace);
     GitClient git(&backend, &workspace);
     Recovery recovery(&backend);
+    TaskRunner tasks(&backend, &workspace);
     QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
     QObject::connect(&runner, &Runner::checkDiagnosticsReady, &lsp,
                      [&lsp](const QVector<LspDiagnostic> &diagnostics) {
@@ -94,6 +96,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("refactor", &refactor);
     engine.rootContext()->setContextProperty("git", &git);
     engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("tasks", &tasks);
     engine.rootContext()->setContextProperty("highlighter", &highlighter);
 
     QSettings settings;

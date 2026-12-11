@@ -98,8 +98,12 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   reporting.
 - Manifest metadata in the project header: name, version, and a click to open
   `rolang.toml`.
-- Still to add: package/dependency management for `rolang.toml` projects, a
-  custom task runner, and build-target selection.
+- Custom task runner: `[tasks]` shell commands from `rolang.toml` plus
+  synthesized run/check/build/test defaults, run one at a time in the project
+  root with output and per-task status.
+- Named build targets from a `[targets]` section, each runnable and buildable
+  from the Tasks panel.
+- Still to add: package/dependency management for `rolang.toml` projects.
 
 ## Step 9 — ship it (core done)
 

@@ -33,6 +33,7 @@
 #include "testrunner.h"
 #include "runner.h"
 #include "syntaxhighlighter.h"
+#include "taskrunner.h"
 #include "theme.h"
 #include "translator.h"
 #include "workspace.h"
@@ -388,9 +389,13 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkpath("src"));
         QVERIFY(write(dir.filePath("rolang.toml"),
-                      "name = \"demo\"\nversion = \"1.0.0\"\nentry = \"src/main.ro\"\n"));
+                      "name = \"demo\"\nversion = \"1.0.0\"\nentry = \"src/main.ro\"\n"
+                      "\n[tasks]\ngreet = \"echo hello-task\"\n"
+                      "broken = \"echo oops-task; exit 3\"\n"
+                      "\n[targets]\nalt = \"src/alt.ro\"\n"));
         QVERIFY(write(dir.filePath("src/main.ro"), "stack->main() {\n}}\n"));
         QVERIFY(write(dir.filePath("src/lib.ro"), "build-> helper() {\n}}\n"));
+        QVERIFY(write(dir.filePath("src/alt.ro"), "stack->main() {\n}}\n"));
 
         FakeFilePicker picker;
         Workspace workspace(&picker);
@@ -410,7 +415,7 @@ private slots:
         QVERIFY(source.isValid());
         QVERIFY(workspace.isDirectory(source));
         workspace.prefetch(source);
-        QTRY_COMPARE(workspace.model()->rowCount(source), 2);
+        QTRY_COMPARE(workspace.model()->rowCount(source), 3);
 
         QStringList quickOpen;
         for (const QVariant &entry : workspace.projectFiles())
@@ -419,6 +424,16 @@ private slots:
         QVERIFY(quickOpen.contains("src/lib.ro"));
         QVERIFY(quickOpen.contains("rolang.toml"));
         QVERIFY(workspace.testFiles().isEmpty());
+        const QVariantList manifestTasks = workspace.manifestTasks();
+        QCOMPARE(manifestTasks.size(), 2);
+        QCOMPARE(manifestTasks.at(0).toMap().value("name").toString(), QString("greet"));
+        QCOMPARE(manifestTasks.at(0).toMap().value("command").toString(), QString("echo hello-task"));
+        QCOMPARE(manifestTasks.at(1).toMap().value("name").toString(), QString("broken"));
+        const QVariantList manifestTargets = workspace.manifestTargets();
+        QCOMPARE(manifestTargets.size(), 1);
+        QCOMPARE(manifestTargets.at(0).toMap().value("name").toString(), QString("alt"));
+        QCOMPARE(manifestTargets.at(0).toMap().value("relative").toString(), QString("src/alt.ro"));
+        QCOMPARE(manifestTargets.at(0).toMap().value("path").toString(), dir.filePath("src/alt.ro"));
         const QModelIndex file = workspace.model()->index(dir.filePath("src/main.ro"));
         QVERIFY(file.isValid());
         workspace.activateIndex(file);
@@ -1123,6 +1138,64 @@ private slots:
         QVERIFY(!next.hasFile());
     }
 
+    void taskRunnerRunsManifestAndDefaultTasks() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("src"));
+        QVERIFY(QDir(dir.path()).mkpath("tests"));
+        QVERIFY(write(dir.filePath("rolang.toml"),
+                      "name = \"tasks-demo\"\nentry = \"src/main.ro\"\n"
+                      "\n[tasks]\ngreet = \"echo hello-task\"\n"
+                      "broken = \"echo oops-task; exit 3\"\n"
+                      "\n[targets]\nalt = \"src/alt.ro\"\n"));
+        QVERIFY(write(dir.filePath("src/main.ro"), "stack->main() {\n}}\n"));
+        QVERIFY(write(dir.filePath("src/alt.ro"), "stack->main() {\n}}\n"));
+        QVERIFY(write(dir.filePath("tests/one.ro"), "stack->main() {\n}}\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(dir.filePath("src/main.ro")));
+        TaskRunner tasks(&backend, &workspace);
+        tasks.refresh();
+
+        QCOMPARE(tasks.count(), 6);
+        QCOMPARE(tasks.model()->rowCount(), 6);
+        QCOMPARE(tasks.targetsModel()->rowCount(), 1);
+        QCOMPARE(tasks.targetsModel()->index(0, 0).data(TargetListModel::NameRole).toString(),
+                 QString("alt"));
+        QCOMPARE(tasks.targetsModel()->index(0, 0).data(TargetListModel::RelativeRole).toString(),
+                 QString("src/alt.ro"));
+
+        QStringList names;
+        QString testCommand;
+        for (const QVariant &entry : tasks.taskList()) {
+            names.append(entry.toMap().value("name").toString());
+            if (entry.toMap().value("name") == QString("test"))
+                testCommand = entry.toMap().value("command").toString();
+        }
+        QVERIFY(names.contains("greet"));
+        QVERIFY(names.contains("broken"));
+        QVERIFY(names.contains("run"));
+        QVERIFY(names.contains("check"));
+        QVERIFY(names.contains("build"));
+        QVERIFY(names.contains("test"));
+        QVERIFY(testCommand.contains("tests/one.ro"));
+
+        tasks.runTaskByName("greet");
+        QTRY_VERIFY(!tasks.running());
+        QVERIFY(tasks.output().contains("hello-task"));
+        QVERIFY(tasks.output().contains("greet succeeded"));
+        QVERIFY(tasks.statusText().contains("succeeded"));
+
+        tasks.runTaskByName("broken");
+        QTRY_VERIFY(!tasks.running());
+        QVERIFY(tasks.output().contains("oops-task"));
+        QVERIFY(tasks.statusText().contains("failed"));
+
+        tasks.runTaskByName("nope");
+        QVERIFY(tasks.statusText().contains("No task named"));
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1273,6 +1346,21 @@ private slots:
         QCOMPARE(runner.status(), QString("success"));
         QVERIFY(runner.output().contains("fake build output"));
 
+        runner.runTarget(file);
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains("fake run output"));
+        QVERIFY(runner.output().contains("tool.ro"));
+
+        runner.buildTarget(file);
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.output().contains("fake build output"));
+
+        runner.runTarget(dir.filePath("missing.ro"));
+        QCOMPARE(runner.status(), QString("failed"));
+        QVERIFY(runner.output().contains("does not exist"));
+
         if (oldCommand.isNull())
             qunsetenv("ROSTUDIO_ROLANG");
         else
@@ -1294,6 +1382,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
         QQmlApplicationEngine engine;
@@ -1312,6 +1401,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1425,6 +1515,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
@@ -1448,6 +1539,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1505,6 +1597,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
 
@@ -1524,6 +1617,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1556,6 +1650,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
 
@@ -1575,6 +1670,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1620,6 +1716,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, recoveryDir);
         QVERIFY(backend.openPath(file));
         QCOMPARE(recovery.count(), 1);
@@ -1640,6 +1737,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1680,6 +1778,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
         QQmlApplicationEngine engine;
@@ -1698,6 +1797,7 @@ private slots:
         engine.rootContext()->setContextProperty("debug", &debug);
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1858,6 +1958,27 @@ private slots:
         auto *bottom = item(window->contentItem(), "bottomPanel");
         QVERIFY(bottom);
         QTRY_VERIFY(bottom->property("expanded").toBool());
+
+        // Ctrl+Alt+Shift+T shows the Tasks panel (tab 3); Git moved to tab 4.
+        // Synthetic Ctrl+Alt key events are unreliable under QTest, so invoke
+        // the shortcuts the same way the screenshot harness does.
+        auto pressShortcut = [&window](const QString &sequence) {
+            for (QObject *shortcut : window->findChildren<QObject *>()) {
+                if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
+                    && shortcut->property("enabled").toBool()
+                    && shortcut->property("sequence").toString() == sequence) {
+                    QMetaObject::invokeMethod(shortcut, "activated");
+                    return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(pressShortcut(QStringLiteral("Ctrl+Alt+Shift+T")));
+        QTRY_COMPARE(bottom->property("currentTab").toInt(), 3);
+        QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+G")));
+        QTRY_COMPARE(bottom->property("currentTab").toInt(), 4);
+        QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+G")));
+        QTRY_VERIFY(!bottom->property("expanded").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

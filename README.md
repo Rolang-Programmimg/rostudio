@@ -3,7 +3,7 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio offering to restore recovered unsaved work after a crash](docs/rostudio.png)
+![RoStudio showing project tasks and build targets in the Tasks panel](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
@@ -14,11 +14,12 @@ debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
 output. **Step 7** was refactoring and tests: project-wide rename and a test
 runner that shows pass/fail and jumps to a failing line. **Step 8** was project
 and version-control tooling: a Git status/diff/stage/commit panel and manifest
-metadata. **Step 9** is shipping: agent-driveable CLI commands with JSON,
+metadata. **Step 9** was shipping: agent-driveable CLI commands with JSON,
 external-change detection, large-file guard rails, crash recovery with autosave
-backups, an accessibility pass, and a release tarball.
-Package management, custom tasks, extract/inline, quick fixes, DAP
-compatibility, watches, project-wide search, and completion follow in the
+backups, an accessibility pass, and a release tarball. The rest of **Step 8**
+adds a custom task runner and named build targets from `rolang.toml`.
+Package/dependency management, extract/inline, quick fixes, DAP compatibility,
+watches, project-wide search, and completion follow in the
 [roadmap](ROADMAP.md).
 
 ## What works now
@@ -48,6 +49,27 @@ compatibility, watches, project-wide search, and completion follow in the
   as an untitled tab.
 - The editor, tool windows, project tree, Problems/Tests/Changes lists, status
   bar, and icon-only controls carry accessible names and roles.
+
+### Tasks and targets
+
+- **Ctrl+Alt+Shift+T** (or the **Tasks** button) opens the Tasks panel.
+- A `[tasks]` section in `rolang.toml` defines shell commands by name; they
+  run in the project root through `/bin/sh`, one at a time, with a 5-minute
+  timeout and per-task pass/fail status. Dirty named files are saved first.
+- Synthesized `run`, `check`, `build`, and `test` tasks appear when the project
+  has an entry (and test files, for `test`); a manifest task with the same
+  name overrides the default.
+- A `[targets]` section names additional entry files. Each target gets
+  **Run** and **Build** buttons that use the usual Output panel.
+- Every task is also in the command palette as **Run task <name>**.
+
+```toml
+[tasks]
+greet = "rolang run src/main.ro"
+
+[targets]
+app = "src/main.ro"
+```
 
 ### Version control
 
@@ -128,7 +150,7 @@ compatibility, watches, project-wide search, and completion follow in the
   result is only applied if the document did not change while formatting.
 - **Ctrl+Shift+B** builds the current project or file with `rolang build`.
 - The bottom tool window switches between **Problems**, **Output**, **Tests**,
-  and **Git** and stays visible with its diagnostic count when collapsed.
+  **Tasks**, and **Git** and stays visible with its diagnostic count when collapsed.
 
 ### Language intelligence
 
@@ -245,6 +267,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Shift+T` | Show the Tests panel |
 | `Ctrl+Alt+T` | Run all tests |
 | `Ctrl+Shift+G` | Show or hide the Git panel |
+| `Ctrl+Alt+Shift+T` | Show or hide the Tasks panel |
 | `F5` | Run, or continue while debugging |
 | `Shift+F9` | Debug |
 | `F9` | Toggle breakpoint |
@@ -266,7 +289,7 @@ the RoLang repository (`make install`) is enough.
 - `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
   `build` asynchronously, merges checker diagnostics, and owns the Output
   stream.
-- `src/BottomPanel.qml` is the shared Problems/Output/Tests/Git tool window.
+- `src/BottomPanel.qml` is the shared Problems/Output/Tests/Tasks/Git tool window.
 - `src/CommandPalette.qml` is the searchable command and quick-open list.
 - `src/FindBar.qml` is the find/replace overlay; the actual search, replacement,
   comment, line, and bracket logic lives in `src/CodeEditor.qml`.
@@ -285,6 +308,8 @@ the RoLang repository (`make install`) is enough.
   Git panel.
 - `src/cli.{h,cpp}` implements the windowless `check`, `format`, and `run`
   commands, normalizes `rolang check --json`, and keeps machine output on stdout.
+- `src/taskrunner.{h,cpp}` runs `[tasks]` shell commands and synthesized
+  defaults, tracks per-task status, and lists `[targets]` for the panel.
 - `src/recovery.{h,cpp}` snapshots dirty documents under the app-data
   `recovery/` directory and offers them back through the recovery dialog;
   `Backend::dirtyDocuments()` and `Backend::restoreRecovered()` feed it.
@@ -306,8 +331,8 @@ the RoLang repository (`make install`) is enough.
 
 Step 9 still needs the release workflow around publishing the tarball and
 package. Step 8
-still needs package/dependency management for `rolang.toml` projects, a custom
-task runner, and build-target selection. Step 7 still needs extract
+still needs package/dependency management for `rolang.toml` projects. Step 7
+still needs extract
 function/variable, inline, safe delete, quick fixes from the checker,
 unused-symbol inspections, and an import organizer. Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and

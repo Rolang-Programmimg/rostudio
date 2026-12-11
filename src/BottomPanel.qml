@@ -15,7 +15,7 @@ Rectangle {
     signal toggleRequested()
     signal tabRequested(int tab)
 
-    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 380 : 220) : 28
+    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : 220) : 28
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -155,6 +155,35 @@ Rectangle {
 
                 Item {
                     Layout.preferredHeight: 28
+                    Layout.preferredWidth: tasksLabel.implicitWidth + 24
+
+                    Label {
+                        id: tasksLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Tasks")
+                        font.pixelSize: 11
+                        font.bold: root.currentTab === 3
+                        color: root.currentTab === 3 ? theme.foreground
+                                                     : (theme.colors.muted || theme.foreground)
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        visible: root.currentTab === 3
+                        color: theme.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectTab(3)
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: 28
                     Layout.preferredWidth: gitLabel.implicitWidth + 24
 
                     RowLayout {
@@ -166,8 +195,8 @@ Rectangle {
                             id: gitLabel
                             text: qsTr("Git")
                             font.pixelSize: 11
-                            font.bold: root.currentTab === 3
-                            color: root.currentTab === 3 ? theme.foreground
+                            font.bold: root.currentTab === 4
+                            color: root.currentTab === 4 ? theme.foreground
                                                          : (theme.colors.muted || theme.foreground)
                         }
 
@@ -193,14 +222,14 @@ Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: 2
-                        visible: root.currentTab === 3
+                        visible: root.currentTab === 4
                         color: theme.accent
                     }
 
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.selectTab(3)
+                        onClicked: root.selectTab(4)
                     }
                 }
 
@@ -481,6 +510,288 @@ Rectangle {
                             color: theme.foreground
                             background: null
                             padding: 4
+                        }
+                    }
+                }
+            }
+
+            Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Label {
+                            text: qsTr("Tasks")
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: theme.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: tasks.statusText
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            color: (tasks.currentTask.length > 0 && !tasks.running
+                                    && tasks.statusText.indexOf("failed") >= 0)
+                                   ? theme.colors.red
+                                   : (theme.colors.muted || theme.foreground)
+                        }
+                        Button {
+                            text: qsTr("Stop")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: tasks.running
+                            Material.roundedScale: theme.radius
+                            onClicked: tasks.stop()
+                        }
+                        Button {
+                            text: qsTr("Refresh")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: !tasks.running
+                            Material.roundedScale: theme.radius
+                            onClicked: tasks.refresh()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.preferredWidth: 330
+                            Layout.fillHeight: true
+                            spacing: 4
+
+                            Label {
+                                text: qsTr("Tasks")
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: theme.foreground
+                            }
+
+                            ListView {
+                                id: taskList
+                                objectName: "taskList"
+                                Accessible.name: qsTr("Tasks")
+                                Accessible.role: Accessible.List
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(140, Math.max(56, tasks.count * 30))
+                                clip: true
+                                model: tasks.model
+                                spacing: 1
+
+                                delegate: Rectangle {
+                                    id: taskRow
+                                    required property int index
+                                    required property string name
+                                    required property string command
+                                    required property bool custom
+                                    required property string status
+
+                                    width: ListView.view.width
+                                    height: 30
+                                    color: taskMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                                    MouseArea {
+                                        id: taskMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onDoubleClicked: tasks.runTask(taskRow.index)
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 8
+
+                                        Label {
+                                            text: "●"
+                                            font.pixelSize: 8
+                                            color: taskRow.status === "passed" ? theme.colors.green
+                                                 : taskRow.status === "failed" ? theme.colors.red
+                                                 : taskRow.status === "running" ? theme.accent
+                                                                                : (theme.colors.muted || theme.foreground)
+                                        }
+                                        Label {
+                                            Layout.preferredWidth: 110
+                                            text: taskRow.name
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: taskRow.command
+                                            elide: Text.ElideMiddle
+                                            font.pixelSize: 10
+                                            color: theme.colors.muted || theme.foreground
+                                        }
+                                        Button {
+                                            text: qsTr("Run")
+                                            font.pixelSize: 10
+                                            flat: true
+                                            focusPolicy: Qt.NoFocus
+                                            enabled: !tasks.running
+                                            Material.roundedScale: theme.radius
+                                            onClicked: tasks.runTask(taskRow.index)
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: tasks.count === 0
+                                    text: qsTr("No tasks defined")
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+
+                            Label {
+                                visible: tasks.count === 0
+                                text: qsTr("Add a [tasks] section to rolang.toml.")
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 10
+                                color: theme.colors.muted || theme.foreground
+                            }
+
+                            Label {
+                                text: qsTr("Targets")
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: theme.foreground
+                            }
+
+                            ListView {
+                                id: targetList
+                                objectName: "targetList"
+                                Accessible.name: qsTr("Targets")
+                                Accessible.role: Accessible.List
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(92, Math.max(28, tasks.targetCount * 30))
+                                clip: true
+                                model: tasks.targetsModel
+                                spacing: 1
+
+                                delegate: Rectangle {
+                                    id: targetRow
+                                    required property int index
+                                    required property string name
+                                    required property string path
+                                    required property string relative
+
+                                    width: ListView.view.width
+                                    height: 29
+                                    color: targetMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                                    MouseArea {
+                                        id: targetMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 6
+
+                                        Label {
+                                            Layout.preferredWidth: 100
+                                            text: targetRow.name
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: targetRow.relative
+                                            elide: Text.ElideMiddle
+                                            font.pixelSize: 10
+                                            color: theme.colors.muted || theme.foreground
+                                        }
+                                        Button {
+                                            text: qsTr("Run")
+                                            font.pixelSize: 10
+                                            flat: true
+                                            focusPolicy: Qt.NoFocus
+                                            enabled: !runner.running && !debug.active
+                                            Material.roundedScale: theme.radius
+                                            Accessible.name: qsTr("Run target")
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: qsTr("Run target")
+                                            onClicked: {
+                                                root.selectTab(1);
+                                                runner.runTarget(targetRow.path);
+                                            }
+                                        }
+                                        Button {
+                                            text: qsTr("Build")
+                                            font.pixelSize: 10
+                                            flat: true
+                                            focusPolicy: Qt.NoFocus
+                                            enabled: !runner.running && !debug.active
+                                            Material.roundedScale: theme.radius
+                                            Accessible.name: qsTr("Build target")
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: qsTr("Build target")
+                                            onClicked: {
+                                                root.selectTab(1);
+                                                runner.buildTarget(targetRow.path);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: tasks.targetCount === 0
+                                    text: qsTr("No targets defined")
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 1
+                            color: theme.colors.selection
+                            opacity: 0.6
+                        }
+
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+
+                            TextArea {
+                                objectName: "taskOutput"
+                                width: parent.width
+                                readOnly: true
+                                text: tasks.output
+                                wrapMode: TextArea.Wrap
+                                selectByMouse: true
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                color: theme.foreground
+                                background: null
+                                padding: 4
+                            }
                         }
                     }
                 }

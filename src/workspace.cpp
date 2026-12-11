@@ -158,6 +158,29 @@ QVariantList Workspace::testFiles() const {
     return tests;
 }
 
+QVariantList Workspace::manifestTasks() const {
+    QVariantList tasks;
+    for (const auto &task : m_tasks) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("name"), task.first);
+        entry.insert(QStringLiteral("command"), task.second);
+        tasks.append(entry);
+    }
+    return tasks;
+}
+
+QVariantList Workspace::manifestTargets() const {
+    QVariantList targets;
+    for (const auto &target : m_targets) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("name"), target.first);
+        entry.insert(QStringLiteral("path"), QDir(m_rootPath).absoluteFilePath(target.second));
+        entry.insert(QStringLiteral("relative"), target.second);
+        targets.append(entry);
+    }
+    return targets;
+}
+
 void Workspace::refresh() {
     if (m_rootPath.isEmpty())
         return;
@@ -181,14 +204,47 @@ void Workspace::applyProject(const QString &root) {
     if (m_name.isEmpty())
         m_name = tr("Project");
 
+    m_tasks.clear();
+    m_targets.clear();
+
     const QString manifest = path + "/rolang.toml";
     QFile file(manifest);
     if (file.open(QIODevice::ReadOnly)) {
         m_manifestPath = manifest;
         static const QRegularExpression entry(
             R"re(^\s*(name|version|entry)\s*=\s*"((?:[^"\\]|\\.)*)")re");
+        static const QRegularExpression pair(
+            R"re(^\s*([A-Za-z0-9_-]+)\s*=\s*"((?:[^"\\]|\\.)*)")re");
         const QString contents = QString::fromUtf8(file.readAll());
+        QString section;
         for (const QString &line : contents.split('\n')) {
+            const QString trimmed = line.trimmed();
+            if (trimmed.startsWith(QLatin1Char('['))) {
+                section = trimmed.section(QLatin1Char(']'), 0, 0).mid(1).trimmed().toLower();
+                continue;
+            }
+            if (section == QLatin1String("tasks") || section == QLatin1String("targets")) {
+                const auto match = pair.match(line);
+                if (!match.hasMatch())
+                    continue;
+                QString value = match.captured(2);
+                value.replace(QStringLiteral("\\\""), QStringLiteral("\""))
+                    .replace(QStringLiteral("\\\\"), QStringLiteral("\\"));
+                auto &list = section == QLatin1String("tasks") ? m_tasks : m_targets;
+                bool replaced = false;
+                for (auto &item : list) {
+                    if (item.first == match.captured(1)) {
+                        item.second = value;
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced)
+                    list.append({match.captured(1), value});
+                continue;
+            }
+            if (!section.isEmpty())
+                continue;
             const auto match = entry.match(line);
             if (!match.hasMatch())
                 continue;

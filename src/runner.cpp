@@ -198,6 +198,38 @@ void Runner::build() {
     fail(tr("There is no file or project to build."));
 }
 
+void Runner::runTarget(const QString &path) {
+    if (m_running)
+        return;
+    m_task = Task::Run;
+    emit taskChanged();
+    if (!prepareFile())
+        return;
+    const QFileInfo info(path);
+    if (!info.isFile()) {
+        fail(tr("Target %1 does not exist.").arg(info.fileName()));
+        return;
+    }
+    startTask(Task::Run, {QStringLiteral("run"), info.absoluteFilePath()},
+              info.absolutePath());
+}
+
+void Runner::buildTarget(const QString &path) {
+    if (m_running)
+        return;
+    m_task = Task::Build;
+    emit taskChanged();
+    if (!prepareFile())
+        return;
+    const QFileInfo info(path);
+    if (!info.isFile()) {
+        fail(tr("Target %1 does not exist.").arg(info.fileName()));
+        return;
+    }
+    startTask(Task::Build, {QStringLiteral("build"), info.absoluteFilePath()},
+              info.absolutePath());
+}
+
 void Runner::formatDocument() {
     if (m_running)
         return;
