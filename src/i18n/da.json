@@ -36,6 +36,10 @@
     "one": "%Ln fund",
     "other": "%Ln fund"
   },
+  "%Ln matches found": {
+    "one": "%Ln resultat fundet",
+    "other": "%Ln resultater fundet"
+  },
   "%Ln problems found": {
     "one": "%Ln problem fundet",
     "other": "%Ln problemer fundet"
@@ -43,6 +47,10 @@
   "%Ln replaced": {
     "one": "%Ln erstattet",
     "other": "%Ln erstattet"
+  },
+  "%Ln replacements made": {
+    "one": "%Ln erstatning foretaget",
+    "other": "%Ln erstatninger foretaget"
   },
   "%Ln selected": {
     "one": "%Ln valgt",
@@ -62,6 +70,7 @@
   "Cannot inline %1: its initializer mentions itself.": "Kan ikke indlinere %1: dens initialisering nævner sig selv.",
   "Cannot rename a keyword.": "Kan ikke omdøbe et nøgleord.",
   "Cannot safely delete %1: %2 occurrences found.": "Kan ikke slette %1 sikkert: fandt %2 forekomster.",
+  "Case sensitive": "Forskel på store og små bogstaver",
   "Changes": "Ændringer",
   "Check": "Tjek",
   "Close tab": "Luk fane",
@@ -140,6 +149,7 @@
   "Indent four spaces": "Ryk ind fire mellemrum",
   "Inline variable": "Indlinér variabel",
   "Inlined %1 and removed its declaration.": "Indlinerede %1 og fjernede dens deklaration.",
+  "Invalid regular expression: %1": "Ugyldigt regulært udtryk: %1",
   "Keyboard shortcuts": "Tastaturgenveje",
   "Language server off": "Sprogserveren er slukket",
   "Language server ready": "Sprogserveren er klar",
@@ -171,6 +181,7 @@
   "No references found.": "Ingen referencer fundet.",
   "No repository": "Intet repository",
   "No results": "Ingen resultater",
+  "No results found.": "Ingen resultater fundet.",
   "No targets defined": "Ingen mål defineret",
   "No task named %1.": "Ingen opgave med navnet %1.",
   "No tasks": "Ingen opgaver",
@@ -215,6 +226,7 @@
   "References": "Referencer",
   "Refresh": "Opdater",
   "Refresh Git status": "Opdater Git-status",
+  "Regular expression": "Regulært udtryk",
   "Reloaded %1 from disk.": "Genindlæste %1 fra disken.",
   "Remove import": "Fjern import",
   "Remove watch": "Fjern overvågning",
@@ -227,6 +239,8 @@
   "Renamed %1 occurrences.": "Omdøbte %1 forekomster.",
   "Replace": "Erstat",
   "Replace All": "Erstat alle",
+  "Replace all": "Erstat alle",
+  "Replace in project": "Erstat i projektet",
   "Replace with": "Erstat med",
   "Restore": "Gendan",
   "Restore it, or discard it. Nothing is applied until you choose.": "Gendan det, eller kassér det. Intet anvendes, før du vælger.",
@@ -254,7 +268,10 @@
   "Save the file before debugging it.": "Gem filen, før du debugger den.",
   "Save the file before renaming.": "Gem filen før du omdøber.",
   "Saved %1": "Gemte %1",
+  "Search": "Søg",
   "Search files…": "Søg i filer…",
+  "Search in project": "Søg i projektet",
+  "Search results": "Søgeresultater",
   "Search symbols…": "Søg symboler…",
   "Select a changed file": "Vælg en ændret fil",
   "Select a single-line expression to extract.": "Markér et udtryk på én linje, der skal udtrækkes.",

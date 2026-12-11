@@ -87,6 +87,8 @@ ApplicationWindow {
         { title: qsTr("Find references"), subtitle: "Shift+F12", action: "references" },
         { title: qsTr("Code completion"), subtitle: "Ctrl+Space", action: "completion" },
         { title: qsTr("Go to symbol in workspace"), subtitle: "Ctrl+T", action: "workspaceSymbols" },
+        { title: qsTr("Search in project"), subtitle: "Ctrl+Shift+F", action: "searchProject" },
+        { title: qsTr("Replace in project"), action: "replaceProject" },
         { title: qsTr("Code actions"), subtitle: "Ctrl+.", action: "codeActions" },
         { title: qsTr("Syntax theme: Omarchy"), action: "syntaxTheme:omarchy" },
         { title: qsTr("Syntax theme: One Dark"), action: "syntaxTheme:onedark" },
@@ -488,6 +490,13 @@ ApplicationWindow {
         editor.forceActiveFocus();
     }
 
+    function showProjectSearch(replace) {
+        win.problemsOpen = true;
+        win.bottomTab = 6;
+        bottomPanel.searchFocusReplace = replace;
+        bottomPanel.searchFocusRequest++;
+    }
+
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
@@ -582,6 +591,10 @@ ApplicationWindow {
             win.requestCompletion();
         } else if (action === "workspaceSymbols") {
             win.goToWorkspaceSymbol();
+        } else if (action === "searchProject") {
+            win.showProjectSearch(false);
+        } else if (action === "replaceProject") {
+            win.showProjectSearch(true);
         } else if (action === "codeActions") {
             win.requestCodeActions();
         } else if (action.startsWith("syntaxTheme:")) {
@@ -668,6 +681,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.findReferences() }
     Shortcut { sequence: "Ctrl+Space"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCompletion() }
     Shortcut { sequence: "Ctrl+T"; enabled: !win.dialogOpen; onActivated: win.goToWorkspaceSymbol() }
+    Shortcut { sequence: "Ctrl+Shift+F"; enabled: !win.dialogOpen; onActivated: win.showProjectSearch(false) }
     Shortcut { sequence: "Ctrl+Period"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCodeActions() }
 
     onClosing: (close) => {
@@ -1418,6 +1432,7 @@ ApplicationWindow {
                     }
 
                     BottomPanel {
+                        id: bottomPanel
                         Layout.fillWidth: true
                         expanded: win.problemsOpen
                         currentTab: win.bottomTab
@@ -1979,6 +1994,7 @@ ApplicationWindow {
                     { keys: "Shift+F12", action: qsTr("Find references") },
                     { keys: "Ctrl+Space", action: qsTr("Code completion") },
                     { keys: "Ctrl+T", action: qsTr("Go to symbol in workspace") },
+                    { keys: "Ctrl+Shift+F", action: qsTr("Search in project") },
                     { keys: "Ctrl+.", action: qsTr("Code actions") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },

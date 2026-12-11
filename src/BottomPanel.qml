@@ -13,11 +13,13 @@ Rectangle {
     property bool expanded: false
     property int currentTab: 0
     property int currentProblem: -1
+    property int searchFocusRequest: 0
+    property bool searchFocusReplace: false
     signal toggleRequested()
     signal tabRequested(int tab)
     signal locationRequested(string path, int line, int column)
 
-    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : 220) : 28
+    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : currentTab === 6 ? 330 : 220) : 28
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -261,6 +263,35 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectTab(5)
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: searchLabel.implicitWidth + 24
+
+                    Label {
+                        id: searchLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Search")
+                        font.pixelSize: 11
+                        font.bold: root.currentTab === 6
+                        color: root.currentTab === 6 ? theme.foreground
+                                                      : (theme.colors.muted || theme.foreground)
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        visible: root.currentTab === 6
+                        color: theme.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectTab(6)
                     }
                 }
 
@@ -1264,6 +1295,201 @@ Rectangle {
                         text: qsTr("No references found.")
                         font.pixelSize: 12
                         color: theme.colors.muted || theme.foreground
+                    }
+                }
+            }
+
+            Item {
+                id: searchPage
+                property bool searched: false
+
+                function doSearch() {
+                    searched = true;
+                    projectSearch.search(searchField.text, caseButton.checked,
+                                         wordButton.checked, regexButton.checked);
+                }
+
+                function doReplace() {
+                    projectSearch.replaceAll(searchField.text, replaceField.text,
+                                             caseButton.checked, wordButton.checked,
+                                             regexButton.checked);
+                    searched = true;
+                    projectSearch.search(searchField.text, caseButton.checked,
+                                         wordButton.checked, regexButton.checked);
+                }
+
+                Connections {
+                    target: root
+
+                    function onSearchFocusRequestChanged() {
+                        if (root.searchFocusReplace) {
+                            replaceField.forceActiveFocus();
+                        } else {
+                            searchField.forceActiveFocus();
+                            searchField.selectAll();
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        TextField {
+                            id: searchField
+                            objectName: "searchText"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Search in project")
+                            font.pixelSize: 12
+                            Accessible.name: qsTr("Search in project")
+                            onAccepted: searchPage.doSearch()
+                        }
+                        Button {
+                            id: caseButton
+                            checkable: true
+                            text: "Aa"
+                            flat: true
+                            highlighted: checked
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            Accessible.name: qsTr("Case sensitive")
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Case sensitive")
+                        }
+                        Button {
+                            id: wordButton
+                            checkable: true
+                            text: "ab"
+                            flat: true
+                            highlighted: checked
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            Accessible.name: qsTr("Whole word")
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Whole word")
+                        }
+                        Button {
+                            id: regexButton
+                            checkable: true
+                            text: ".*"
+                            flat: true
+                            highlighted: checked
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            Accessible.name: qsTr("Regular expression")
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Regular expression")
+                        }
+                        Button {
+                            text: qsTr("Search")
+                            font.pixelSize: 11
+                            font.bold: true
+                            focusPolicy: Qt.NoFocus
+                            highlighted: true
+                            enabled: searchField.text.length > 0
+                            Material.roundedScale: theme.radius
+                            onClicked: searchPage.doSearch()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        TextField {
+                            id: replaceField
+                            objectName: "replaceText"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Replace with")
+                            font.pixelSize: 12
+                            Accessible.name: qsTr("Replace with")
+                            onAccepted: searchPage.doReplace()
+                        }
+                        Button {
+                            text: qsTr("Replace all")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: projectSearch.resultCount > 0
+                            Material.roundedScale: theme.radius
+                            onClicked: searchPage.doReplace()
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: projectSearch.statusText
+                        elide: Text.ElideRight
+                        font.pixelSize: 11
+                        color: theme.colors.muted || theme.foreground
+                    }
+
+                    ListView {
+                        objectName: "searchResults"
+                        Accessible.name: qsTr("Search results")
+                        Accessible.role: Accessible.List
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        model: projectSearch.results
+                        spacing: 1
+
+                        delegate: Rectangle {
+                            id: searchRow
+                            required property var modelData
+                            property var entry: modelData
+
+                            width: ListView.view.width
+                            height: 26
+                            color: searchMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                            MouseArea {
+                                id: searchMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.locationRequested(searchRow.entry.path,
+                                                                  searchRow.entry.line + 1,
+                                                                  searchRow.entry.column + 1)
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
+
+                                Label {
+                                    Layout.preferredWidth: 170
+                                    text: searchRow.entry.fileName + ":" + (searchRow.entry.line + 1)
+                                    elide: Text.ElideMiddle
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: theme.foreground
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: searchRow.entry.text
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 11
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+                        }
+
+                        Label {
+                            anchors.centerIn: parent
+                            visible: searchPage.searched && projectSearch.resultCount === 0
+                            text: qsTr("No results found.")
+                            font.pixelSize: 12
+                            color: theme.colors.muted || theme.foreground
+                        }
                     }
                 }
             }

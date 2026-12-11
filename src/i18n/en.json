@@ -36,6 +36,10 @@
     "one": "%Ln match",
     "other": "%Ln matches"
   },
+  "%Ln matches found": {
+    "one": "%Ln match found",
+    "other": "%Ln matches found"
+  },
   "%Ln problems found": {
     "one": "%Ln problem found",
     "other": "%Ln problems found"
@@ -43,6 +47,10 @@
   "%Ln replaced": {
     "one": "%Ln replaced",
     "other": "%Ln replaced"
+  },
+  "%Ln replacements made": {
+    "one": "%Ln replacement made",
+    "other": "%Ln replacements made"
   },
   "%Ln selected": {
     "one": "%Ln selected",
@@ -62,6 +70,7 @@
   "Cannot inline %1: its initializer mentions itself.": "Cannot inline %1: its initializer mentions itself.",
   "Cannot rename a keyword.": "Cannot rename a keyword.",
   "Cannot safely delete %1: %2 occurrences found.": "Cannot safely delete %1: %2 occurrences found.",
+  "Case sensitive": "Case sensitive",
   "Changes": "Changes",
   "Check": "Check",
   "Close tab": "Close tab",
@@ -140,6 +149,7 @@
   "Indent four spaces": "Indent four spaces",
   "Inline variable": "Inline variable",
   "Inlined %1 and removed its declaration.": "Inlined %1 and removed its declaration.",
+  "Invalid regular expression: %1": "Invalid regular expression: %1",
   "Keyboard shortcuts": "Keyboard shortcuts",
   "Language server off": "Language server off",
   "Language server ready": "Language server ready",
@@ -171,6 +181,7 @@
   "No references found.": "No references found.",
   "No repository": "No repository",
   "No results": "No results",
+  "No results found.": "No results found.",
   "No targets defined": "No targets defined",
   "No task named %1.": "No task named %1.",
   "No tasks": "No tasks",
@@ -215,6 +226,7 @@
   "References": "References",
   "Refresh": "Refresh",
   "Refresh Git status": "Refresh Git status",
+  "Regular expression": "Regular expression",
   "Reloaded %1 from disk.": "Reloaded %1 from disk.",
   "Remove import": "Remove import",
   "Remove watch": "Remove watch",
@@ -227,6 +239,8 @@
   "Renamed %1 occurrences.": "Renamed %1 occurrences.",
   "Replace": "Replace",
   "Replace All": "Replace All",
+  "Replace all": "Replace all",
+  "Replace in project": "Replace in project",
   "Replace with": "Replace with",
   "Restore": "Restore",
   "Restore it, or discard it. Nothing is applied until you choose.": "Restore it, or discard it. Nothing is applied until you choose.",
@@ -254,7 +268,10 @@
   "Save the file before debugging it.": "Save the file before debugging it.",
   "Save the file before renaming.": "Save the file before renaming.",
   "Saved %1": "Saved %1",
+  "Search": "Search",
   "Search files…": "Search files…",
+  "Search in project": "Search in project",
+  "Search results": "Search results",
   "Search symbols…": "Search symbols…",
   "Select a changed file": "Select a changed file",
   "Select a single-line expression to extract.": "Select a single-line expression to extract.",

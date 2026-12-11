@@ -143,6 +143,11 @@ app = "src/main.ro"
 
 ### Navigation and editing
 
+- **Ctrl+Shift+F** searches every file in the project (plain text or regex,
+  with case/whole-word toggles); results open on click, and **Replace all**
+  rewrites matches across the project — open buffers update in place, closed
+  files atomically. Regex replacements support `\1` backreferences.
+
 - **Ctrl+Shift+P** opens the command palette. Every action in the toolbar and
   menu is searchable there.
 - **Ctrl+P** quick-opens any file in the project, filtered as you type.
@@ -306,6 +311,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+M` | Extract function from selected lines |
 | `F12` / `Shift+F12` | Go to definition / find references |
 | `Ctrl+Space` | Code completion |
+| `Ctrl+Shift+F` | Search in project |
 | `Ctrl+T` | Go to symbol in workspace |
 | `Ctrl+.` | Code actions |
 | `Ctrl+/` | Toggle comment |
@@ -360,6 +366,8 @@ the RoLang repository (`make install`) is enough.
   Git panel.
 - `src/cli.{h,cpp}` implements the windowless `check`, `format`, and `run`
   commands, normalizes `rolang check --json`, and keeps machine output on stdout.
+- `src/projectsearch.{h,cpp}` searches and replaces across the project
+  (plain/regex, case and whole-word aware, open buffers overlaid).
 - `src/taskrunner.{h,cpp}` runs `[tasks]` shell commands and synthesized
   defaults, tracks per-task status, and lists `[targets]` for the panel.
 - `src/recovery.{h,cpp}` snapshots dirty documents under the app-data
@@ -387,7 +395,7 @@ is complete.
 Step 6
 still needs a DAP adapter, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
-variables in place. Step 5 still needs project-wide search, regex search,
+variables in place. Step 5 still needs
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 is

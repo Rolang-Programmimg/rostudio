@@ -25,6 +25,7 @@
 #include "backend.h"
 #include "cli.h"
 #include "recovery.h"
+#include "projectsearch.h"
 #include "refactor.h"
 #include "filepicker.h"
 #include "gitclient.h"
@@ -1320,6 +1321,58 @@ private slots:
         QCOMPARE(colorAt(document.firstBlock(), 0), QColor(QStringLiteral("#f92672")).name());
     }
 
+    void projectSearchFindsAndReplacesAcrossFiles() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("src"));
+        QVERIFY(write(dir.filePath("rolang.toml"),
+                      "name = \"search-demo\"\nentry = \"src/main.ro\"\n"));
+        const QString mainFile = dir.filePath("src/main.ro");
+        const QString otherFile = dir.filePath("src/other.ro");
+        QVERIFY(write(mainFile,
+                      "let total := 40;\nlet Total := 1;\nlet totals := total + 1;\n"));
+        QVERIFY(write(otherFile, "prt_(\"{}\", total);\n// total in a comment\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(mainFile));
+        ProjectSearch search(&backend, &workspace);
+
+        // Case-sensitive whole word: Total and totals do not match.
+        QCOMPARE(search.search(QStringLiteral("total"), true, true, false), 4);
+        QCOMPARE(search.results().first().toMap().value("fileName").toString(), QString("main.ro"));
+        QCOMPARE(search.results().first().toMap().value("column").toInt(), 4);
+        QVERIFY(search.statusText().contains(QString("4 matches")));
+
+        // Case-insensitive substring: Total, totals, and total all match.
+        QCOMPARE(search.search(QStringLiteral("total"), false, false, false), 6);
+
+        // Regex with a capture group.
+        QCOMPARE(search.search(QStringLiteral("let (\\w+) :="), true, false, true), 3);
+
+        // Invalid regex is reported, not fatal.
+        QCOMPARE(search.search(QStringLiteral("("), true, false, true), -1);
+        QVERIFY(search.statusText().contains(QString("Invalid regular expression")));
+
+        // Plain replace: the open buffer updates in place, the closed file
+        // is rewritten on disk.
+        QCOMPARE(search.replaceAll(QStringLiteral("total"), QStringLiteral("sum"), true, true, false), 4);
+        QVERIFY(backend.text().contains(QString("let sum := 40;")));
+        QVERIFY(backend.text().contains(QString("let totals := sum + 1;")));
+        QVERIFY(backend.modified());
+        QFile other(otherFile);
+        QVERIFY(other.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(other.readAll()),
+                 QString("prt_(\"{}\", sum);\n// sum in a comment\n"));
+        QVERIFY(search.statusText().contains(QString("replacements")));
+
+        // Regex replace with a backreference on the open buffer.
+        QCOMPARE(search.replaceAll(QStringLiteral("let (\\w+) :="), QStringLiteral("let \\1 ="),
+                                   true, false, true),
+                 3);
+        QVERIFY(backend.text().contains(QString("let sum = 40;")));
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -1593,6 +1646,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
@@ -1613,6 +1667,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1828,6 +1883,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
@@ -1853,6 +1909,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1910,6 +1967,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
@@ -1931,6 +1989,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -1963,6 +2022,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
         QVERIFY(backend.openPath(file));
@@ -1984,6 +2044,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2029,6 +2090,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, recoveryDir);
         QVERIFY(backend.openPath(file));
@@ -2051,6 +2113,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2091,6 +2154,7 @@ private slots:
         TestRunner tests(&backend, &workspace);
         Refactor refactor(&backend, &workspace);
         GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
         TaskRunner tasks(&backend, &workspace);
         Recovery recovery(&backend, dir.filePath("recovery"));
 
@@ -2111,6 +2175,7 @@ private slots:
         engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("git", &git);
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
         engine.rootContext()->setContextProperty("recovery", &recovery);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -2292,6 +2357,8 @@ private slots:
         QTRY_COMPARE(bottom->property("currentTab").toInt(), 4);
         QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+G")));
         QTRY_VERIFY(!bottom->property("expanded").toBool());
+        QVERIFY(pressShortcut(QStringLiteral("Ctrl+Shift+F")));
+        QTRY_COMPARE(bottom->property("currentTab").toInt(), 6);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
