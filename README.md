@@ -3,18 +3,37 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio paused at a breakpoint with the debugger panel open](docs/rostudio.png)
+![RoStudio running the project tests with the Tests panel open](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
 intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
 hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
-output panel. **Step 5** was navigation and editing. **Step 6** is the debugger: breakpoints,
-entry pause, stepping, call stack, variables, and debug output. DAP
-compatibility, watches, conditional breakpoints, project-wide search,
-completion, and refactoring follow in the [roadmap](ROADMAP.md).
+output panel. **Step 5** was navigation and editing. **Step 6** was the
+debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
+output. **Step 7** is refactoring and tests: project-wide rename and a test
+runner that shows pass/fail and jumps to a failing line. Extract/inline, quick
+fixes, DAP compatibility, watches, project-wide search, and completion follow in
+the [roadmap](ROADMAP.md).
 
 ## What works now
+
+### Refactoring and tests
+
+- **Shift+F6** renames the symbol under the cursor across every `.ro` file in
+  the project. Comments and string literals are left alone, open buffers update
+  in place, and closed files are rewritten atomically.
+- The rename dialog checks the new name before applying it, reports how many
+  occurrences changed, and refuses keywords or names that are not identifiers.
+  Rename is lexical for now: it does not resolve shadowed names or unrelated
+  members that happen to share a spelling.
+- **Ctrl+Alt+T** runs every RoLang test in the project and **Ctrl+Shift+T**
+  shows the Tests panel.
+- Tests are `tests/**/*.ro`, `*_test.ro`, or `test_*.ro`. Each runs through
+  `rolang run` with a 30-second timeout, and the list shows pending, running,
+  passed, and failed states.
+- A failing test's output is scanned for `file.ro:line:column: error:` and
+  clicking the test opens that file at the failing line.
 
 ### Debugger
 
@@ -59,8 +78,8 @@ completion, and refactoring follow in the [roadmap](ROADMAP.md).
   a temporary file, so unsaved text can be formatted without touching disk. The
   result is only applied if the document did not change while formatting.
 - **Ctrl+Shift+B** builds the current project or file with `rolang build`.
-- The bottom tool window switches between **Problems** and **Output** and stays
-  visible with its diagnostic count when collapsed.
+- The bottom tool window switches between **Problems**, **Output**, and
+  **Tests** and stays visible with its diagnostic count when collapsed.
 
 ### Language intelligence
 
@@ -151,10 +170,13 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+P` | Quick open |
 | `Ctrl+F` / `Ctrl+H` | Find / replace |
 | `Ctrl+G` | Go to line |
+| `Shift+F6` | Rename symbol across the project |
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
 | `Ctrl+Shift+M` | Show or hide the bottom panel |
+| `Ctrl+Shift+T` | Show the Tests panel |
+| `Ctrl+Alt+T` | Run all tests |
 | `F5` | Run, or continue while debugging |
 | `Shift+F9` | Debug |
 | `F9` | Toggle breakpoint |
@@ -176,7 +198,7 @@ the RoLang repository (`make install`) is enough.
 - `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
   `build` asynchronously, merges checker diagnostics, and owns the Output
   stream.
-- `src/BottomPanel.qml` is the shared Problems/Output tool window.
+- `src/BottomPanel.qml` is the shared Problems/Output/Tests tool window.
 - `src/CommandPalette.qml` is the searchable command and quick-open list.
 - `src/FindBar.qml` is the find/replace overlay; the actual search, replacement,
   comment, line, and bracket logic lives in `src/CodeEditor.qml`.
@@ -186,6 +208,10 @@ the RoLang repository (`make install`) is enough.
   events, and exposes the session to QML.
 - `src/debugmodels.{h,cpp}` and `src/DebugPanel.qml` are the debugger tool
   window.
+- `src/refactor.{h,cpp}` renames symbols lexically across the project, updating
+  open documents through `Backend` and closed files through `QSaveFile`.
+- `src/testrunner.{h,cpp}` discovers RoLang test files, runs them one at a time,
+  and parses failure locations for jump-to-line.
 - `src/workspace.{h,cpp}` owns the project root, `rolang.toml` resolution, and
   the live file-system model behind the tree.
 - `src/backend.{h,cpp}` owns the open documents and the safety rules around
@@ -200,11 +226,13 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 6 still needs a DAP adapter, watches and expression evaluation, conditional
-and log breakpoints, pause-while-running, exception breakpoints, and editing
+Step 7 still needs extract function/variable, inline, safe delete, quick fixes
+from the checker, unused-symbol inspections, and an import organizer. Step 6
+still needs a DAP adapter, watches and expression evaluation, conditional and
+log breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
-completion, signature help, go-to-definition, references, rename, symbols, and
-code actions.
+completion, signature help, go-to-definition, references, semantic rename,
+symbols, and code actions.

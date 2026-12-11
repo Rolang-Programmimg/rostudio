@@ -34,9 +34,11 @@ ApplicationWindow {
     property bool problemsOpen: false
     property int bottomTab: 0
     property int hoverPosition: -1
+    property string renameError: ""
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
+                                        || renameDialog.opened
     readonly property var commandItems: [
         { title: qsTr("New file"), subtitle: "Ctrl+N", action: "new" },
         { title: qsTr("Open file"), subtitle: "Ctrl+O", action: "open" },
@@ -53,6 +55,8 @@ ApplicationWindow {
         { title: qsTr("Step in"), subtitle: "F11", action: "stepIn" },
         { title: qsTr("Step out"), subtitle: "Shift+F11", action: "stepOut" },
         { title: qsTr("Toggle breakpoint"), subtitle: "F9", action: "breakpoint" },
+        { title: qsTr("Run all tests"), subtitle: "Ctrl+Alt+T", action: "runTests" },
+        { title: qsTr("Show tests"), subtitle: "Ctrl+Shift+T", action: "showTests" },
         { title: qsTr("Stop"), subtitle: "Shift+F5", action: "stop" },
         { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
@@ -60,6 +64,7 @@ ApplicationWindow {
         { title: qsTr("Find"), subtitle: "Ctrl+F", action: "find" },
         { title: qsTr("Replace"), subtitle: "Ctrl+H", action: "replace" },
         { title: qsTr("Go to line"), subtitle: "Ctrl+G", action: "goto" },
+        { title: qsTr("Rename symbol"), subtitle: "Shift+F6", action: "rename" },
         { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
         { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
@@ -207,6 +212,16 @@ ApplicationWindow {
         }
     }
 
+    function showTests() {
+        win.problemsOpen = true;
+        win.bottomTab = 2;
+    }
+
+    function runTests() {
+        win.showTests();
+        tests.runAll();
+    }
+
     function openCommandPalette() {
         commandPalette.openWith(win.commandItems, qsTr("Type a command…"));
     }
@@ -222,6 +237,32 @@ ApplicationWindow {
     function openFind(replace) {
         findBar.targetEditor = editor;
         findBar.open(replace);
+    }
+
+    function openRename() {
+        if (!backend.hasFile) {
+            backend.reportMessage(qsTr("Save the file before renaming."), true);
+            return;
+        }
+        if (!refactor.canRename(backend.filePath, editor.cursorPosition)) {
+            backend.reportMessage(qsTr("Place the cursor on a symbol to rename."), true);
+            return;
+        }
+        win.renameError = "";
+        renameField.text = editor.currentWord();
+        renameDialog.open();
+    }
+
+    function applyRename() {
+        const count = refactor.renameSymbol(backend.filePath, editor.cursorPosition,
+                                            renameField.text.trim());
+        if (count <= 0) {
+            win.renameError = refactor.message;
+            return;
+        }
+        renameDialog.close();
+        backend.reportMessage(refactor.message);
+        editor.forceActiveFocus();
     }
 
     function refreshBreakpoints() {
@@ -293,6 +334,8 @@ ApplicationWindow {
             win.openFind(true);
         } else if (action === "goto") {
             goToDialog.open();
+        } else if (action === "rename") {
+            win.openRename();
         } else if (action === "comment") {
             editor.toggleComment();
         } else if (action === "duplicate") {
@@ -301,6 +344,10 @@ ApplicationWindow {
             editor.moveLine(-1);
         } else if (action === "moveDown") {
             editor.moveLine(1);
+        } else if (action === "runTests") {
+            win.runTests();
+        } else if (action === "showTests") {
+            win.showTests();
         } else if (action === "problems") {
             win.showProblems();
         } else if (action === "shortcuts") {
@@ -322,6 +369,8 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.SaveAs]; enabled: !win.dialogOpen; onActivated: win.request("saveAs") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: !win.dialogOpen; onActivated: win.request("openFolder") }
     Shortcut { sequence: "Ctrl+Shift+M"; enabled: !win.dialogOpen; onActivated: win.showProblems() }
+    Shortcut { sequence: "Ctrl+Shift+T"; enabled: !win.dialogOpen; onActivated: win.showTests() }
+    Shortcut { sequence: "Ctrl+Alt+T"; enabled: !win.dialogOpen && !tests.running; onActivated: win.runTests() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.dialogOpen; onActivated: win.requestCloseTab(backend.currentIndex) }
     Shortcut { sequence: "F5"; enabled: !win.dialogOpen && !runner.running; onActivated: win.runAction("run") }
     Shortcut { sequence: "Shift+F5"; enabled: !win.dialogOpen && (runner.running || debug.active); onActivated: win.runAction("stop") }
@@ -342,6 +391,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; enabled: !commandPalette.opened && !goToDialog.opened; onActivated: win.openFind(false) }
     Shortcut { sequence: "Ctrl+H"; enabled: !commandPalette.opened && !goToDialog.opened; onActivated: win.openFind(true) }
     Shortcut { sequence: "Ctrl+G"; enabled: !win.dialogOpen; onActivated: goToDialog.open() }
+    Shortcut { sequence: "Shift+F6"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.openRename() }
 
     onClosing: (close) => {
         if (win.quitting)
@@ -959,6 +1009,81 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: renameDialog
+        objectName: "renameDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: 420
+        title: qsTr("Rename symbol")
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onOpened: {
+            renameField.selectAll();
+            renameField.forceActiveFocus();
+        }
+        onRejected: editor.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            implicitWidth: 360
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Rename %1 in the project").arg(editor.currentWord())
+                wrapMode: Text.Wrap
+                color: theme.foreground
+            }
+
+            TextField {
+                id: renameField
+                objectName: "renameField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("New name")
+                font.pixelSize: 13
+                onTextChanged: win.renameError = ""
+                onAccepted: win.applyRename()
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: win.renameError.length > 0
+                text: win.renameError
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+                color: theme.colors.red
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: qsTr("Cancel")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: renameDialog.close()
+                }
+                Button {
+                    text: qsTr("Rename")
+                    highlighted: true
+                    enabled: /^[A-Za-z_][A-Za-z0-9_]*$/.test(renameField.text)
+                    Material.roundedScale: theme.radius
+                    onClicked: win.applyRename()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: goToDialog
         objectName: "goToDialog"
         anchors.centerIn: Overlay.overlay
@@ -1045,6 +1170,8 @@ ApplicationWindow {
                     { keys: "Ctrl+O", action: qsTr("Open file") },
                     { keys: "Ctrl+Shift+O", action: qsTr("Open folder") },
                     { keys: "Ctrl+Shift+M", action: qsTr("Toggle problems") },
+                    { keys: "Ctrl+Shift+T", action: qsTr("Show tests") },
+                    { keys: "Ctrl+Alt+T", action: qsTr("Run all tests") },
                     { keys: "F5", action: qsTr("Run or continue") },
                     { keys: "Shift+F9", action: qsTr("Debug") },
                     { keys: "F9", action: qsTr("Toggle breakpoint") },
@@ -1067,6 +1194,7 @@ ApplicationWindow {
                     { keys: "Ctrl+F", action: qsTr("Find") },
                     { keys: "Ctrl+H", action: qsTr("Replace") },
                     { keys: "Ctrl+G", action: qsTr("Go to line") },
+                    { keys: "Shift+F6", action: qsTr("Rename symbol") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },
                     { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
@@ -1250,6 +1378,19 @@ ApplicationWindow {
     }
 
     Connections {
+        target: tests
+
+        function onRunningChanged() {
+            if (tests.running)
+                win.showTests();
+        }
+
+        function onJumpRequested(path, line, column) {
+            editor.goToLocation(line, column);
+        }
+    }
+
+    Connections {
         target: debug
 
         function onErrorChanged() {
@@ -1267,6 +1408,7 @@ ApplicationWindow {
 
         function onProjectChanged() {
             backend.clearMessage();
+            tests.refresh();
             if (!backend.hasFile && backend.text.length === 0
                 && backend.modifiedCount === 0 && workspace.entryPath.length > 0)
                 backend.openPath(workspace.entryPath);
@@ -1288,6 +1430,7 @@ ApplicationWindow {
     Component.onCompleted: {
         highlighter.attach(editor.textDocument);
         win.refreshBreakpoints();
+        tests.refresh();
         tabs.positionViewAtIndex(backend.currentIndex, ListView.Contain);
         if (backend.hasFile || backend.text.length > 0) {
             win.welcomeDismissed = true;

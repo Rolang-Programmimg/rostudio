@@ -439,6 +439,31 @@ void Backend::replaceCurrentText(const QString &text) {
     emit loaded();
 }
 
+QString Backend::textAtPath(const QString &path) const {
+    const int index = indexOfPath(path);
+    return index >= 0 ? m_documents.at(index).text : QString();
+}
+
+bool Backend::replaceTextAtPath(const QString &path, const QString &text) {
+    const int index = indexOfPath(path);
+    if (index < 0)
+        return false;
+    Document &document = m_documents[index];
+    if (document.text == text)
+        return true;
+    document.text = text;
+    document.cursorPosition = qBound(0, document.cursorPosition, text.size());
+    m_tabs->refresh(index);
+    emit documentTextChanged(document.filePath, text);
+    emit modifiedCountChanged();
+    if (index == m_current) {
+        emit textChanged();
+        emit modifiedChanged();
+        emit loaded();
+    }
+    return true;
+}
+
 void Backend::setCursorPosition(int position) {
     Document *document = current();
     if (!document)

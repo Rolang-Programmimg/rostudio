@@ -142,6 +142,22 @@ QVariantList Workspace::projectFiles() const {
     return files;
 }
 
+QVariantList Workspace::testFiles() const {
+    QVariantList tests;
+    for (const QVariant &entry : projectFiles()) {
+        const QVariantMap file = entry.toMap();
+        const QString relative = file.value(QStringLiteral("relative")).toString();
+        const QString name = file.value(QStringLiteral("name")).toString();
+        if (!relative.endsWith(QLatin1String(".ro")))
+            continue;
+        if (relative.startsWith(QLatin1String("tests/"))
+            || name.endsWith(QLatin1String("_test.ro"))
+            || name.startsWith(QLatin1String("test_")))
+            tests.append(file);
+    }
+    return tests;
+}
+
 void Workspace::refresh() {
     if (m_rootPath.isEmpty())
         return;

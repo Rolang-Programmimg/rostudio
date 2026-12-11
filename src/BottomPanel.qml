@@ -13,7 +13,7 @@ Rectangle {
     signal toggleRequested()
     signal tabRequested(int tab)
 
-    implicitHeight: expanded ? 220 : 28
+    implicitHeight: expanded ? (currentTab === 2 ? 300 : 220) : 28
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -119,6 +119,35 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectTab(1)
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: testsLabel.implicitWidth + 24
+
+                    Label {
+                        id: testsLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Tests")
+                        font.pixelSize: 11
+                        font.bold: root.currentTab === 2
+                        color: root.currentTab === 2 ? theme.foreground
+                                                     : (theme.colors.muted || theme.foreground)
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        visible: root.currentTab === 2
+                        color: theme.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectTab(2)
                     }
                 }
 
@@ -264,6 +293,137 @@ Rectangle {
                     text: qsTr("Run, check, build, or format to see output here.")
                     font.pixelSize: 12
                     color: theme.colors.muted || theme.foreground
+                }
+            }
+
+            Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Button {
+                            text: qsTr("Run all")
+                            font.pixelSize: 11
+                            focusPolicy: Qt.NoFocus
+                            enabled: !tests.running
+                            Material.roundedScale: theme.radius
+                            onClicked: tests.runAll()
+                        }
+                        Button {
+                            text: qsTr("Stop")
+                            font.pixelSize: 11
+                            flat: true
+                            focusPolicy: Qt.NoFocus
+                            enabled: tests.running
+                            Material.roundedScale: theme.radius
+                            onClicked: tests.stop()
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: tests.statusText
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            color: tests.failed > 0 ? theme.colors.red
+                                                    : (theme.colors.muted || theme.foreground)
+                        }
+                        Label {
+                            text: qsTr("%1 passed · %2 failed").arg(tests.passed).arg(tests.failed)
+                            font.pixelSize: 11
+                            color: theme.colors.muted || theme.foreground
+                        }
+                    }
+
+                    ListView {
+                        objectName: "testsList"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(120, Math.max(28, tests.total * 28))
+                        clip: true
+                        model: tests.model
+                        spacing: 1
+
+                        delegate: Rectangle {
+                            id: testRow
+                            required property int index
+                            required property string name
+                            required property string relative
+                            required property string status
+
+                            width: ListView.view.width
+                            height: 27
+                            color: testMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                            MouseArea {
+                                id: testMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: tests.openTest(testRow.index)
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                Label {
+                                    text: "●"
+                                    font.pixelSize: 8
+                                    color: testRow.status === "passed" ? theme.colors.green
+                                         : testRow.status === "failed" ? theme.colors.red
+                                         : testRow.status === "running" ? theme.accent
+                                                                       : (theme.colors.muted || theme.foreground)
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: testRow.name
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 11
+                                    color: theme.foreground
+                                }
+                                Label {
+                                    Layout.preferredWidth: 260
+                                    text: testRow.relative
+                                    elide: Text.ElideMiddle
+                                    font.pixelSize: 10
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+                        }
+
+                        Label {
+                            anchors.centerIn: parent
+                            visible: tests.total === 0
+                            text: qsTr("No tests found")
+                            font.pixelSize: 11
+                            color: theme.colors.muted || theme.foreground
+                        }
+                    }
+
+                    ScrollView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 44
+                        clip: true
+
+                        TextArea {
+                            width: parent.width
+                            readOnly: true
+                            text: tests.output
+                            wrapMode: TextArea.Wrap
+                            selectByMouse: true
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 10
+                            color: theme.foreground
+                            background: null
+                            padding: 4
+                        }
+                    }
                 }
             }
         }

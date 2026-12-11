@@ -128,7 +128,26 @@ Item {
         return true;
     }
 
+    function currentWord() {
+        const isWord = (character) => /[A-Za-z0-9_]/.test(character);
+        let start = editor.cursorPosition;
+        if (start > 0 && (start >= editor.text.length || !isWord(editor.text.charAt(start))))
+            --start;
+        if (start < 0 || start >= editor.text.length || !isWord(editor.text.charAt(start)))
+            return "";
+        let end = start;
+        while (start > 0 && isWord(editor.text.charAt(start - 1)))
+            --start;
+        while (end < editor.text.length && isWord(editor.text.charAt(end)))
+            ++end;
+        return editor.text.substring(start, end);
+    }
+
     function goToLine(line) {
+        goToLocation(line, 1);
+    }
+
+    function goToLocation(line, column) {
         let position = 0;
         for (let current = 1; current < line; ++current) {
             const newline = editor.text.indexOf("\n", position);
@@ -136,6 +155,7 @@ Item {
                 break;
             position = newline + 1;
         }
+        position = Math.min(editor.text.length, position + Math.max(0, column - 1));
         editor.select(position, position);
         editor.forceActiveFocus();
         ensureCursorVisible();

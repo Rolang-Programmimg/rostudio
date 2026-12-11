@@ -81,13 +81,15 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   breakpoints, pause-while-running, exception breakpoints, variable editing,
   run-to-cursor, and a debug console.
 
-## Step 7 — refactoring and tests
+## Step 7 — refactoring and tests (core done)
 
-- Rename symbol across files, extract function/variable, inline, and safe
-  delete.
-- Quick fixes from the checker, unused-symbol inspections, import organizer.
-- Test runner: discover and run `rolang` tests, show pass/fail, jump to the
-  failing line.
+- Project-wide lexical rename that skips comments and strings, updates open
+  buffers and closed files, and validates names.
+- Test runner: discovers RoLang test files, runs them one at a time with a
+  timeout, shows pass/fail and output, and jumps to the parsed failing line.
+- Still to add: extract function/variable, inline, safe delete, quick fixes from
+  the checker, unused-symbol inspections, import organizer, and semantic rename
+  through the language server.
 
 ## Step 8 — project and VCS tooling
 

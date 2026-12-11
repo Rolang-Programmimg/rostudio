@@ -21,9 +21,11 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "refactor.h"
 #include "filepicker.h"
 #include "lspclient.h"
 #include "debugclient.h"
+#include "testrunner.h"
 #include "runner.h"
 #include "syntaxhighlighter.h"
 #include "theme.h"
@@ -75,6 +77,18 @@ public:
     void cancel() { emit canceled(); }
     void fail(const QString &message) { emit failed(message); }
 };
+
+QString fakeTestRolang(const QString &directory) {
+    const QString path = directory + "/fake-test-rolang";
+    write(path,
+          "#!/bin/sh\n"
+          "case \"$1\" in\n"
+          "  run) case \"$2\" in *fail*) echo \"$2:3:5: error: failing test\"; exit 1;; *) echo 'test passed'; exit 0;; esac;;\n"
+          "  *) exit 2;;\n"
+          "esac\n");
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
+}
 
 QString fakeDebugger(const QString &directory) {
     const QString path = directory + "/fake-debugger";
@@ -377,6 +391,7 @@ private slots:
         QVERIFY(quickOpen.contains("src/main.ro"));
         QVERIFY(quickOpen.contains("src/lib.ro"));
         QVERIFY(quickOpen.contains("rolang.toml"));
+        QVERIFY(workspace.testFiles().isEmpty());
         const QModelIndex file = workspace.model()->index(dir.filePath("src/main.ro"));
         QVERIFY(file.isValid());
         workspace.activateIndex(file);
@@ -724,6 +739,111 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void testRunnerDiscoversAndRunsTests() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("tests"));
+        QVERIFY(write(dir.filePath("rolang.toml"), "name = \"tests-demo\"\nentry = \"tests/pass.ro\"\n"));
+        QVERIFY(write(dir.filePath("tests/pass.ro"), "stack->main() {\n}}\n"));
+        QVERIFY(write(dir.filePath("tests/fail.ro"), "stack->main() {\n}}\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(dir.filePath("tests/pass.ro")));
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakeTestRolang(dir.path()).toUtf8());
+
+        tests.refresh();
+        QCOMPARE(tests.total(), 2);
+        QCOMPARE(tests.model()->rowCount(), 2);
+        QCOMPARE(workspace.testFiles().size(), 2);
+
+        tests.runAll();
+        QTRY_VERIFY(!tests.running());
+        QCOMPARE(tests.passed(), 1);
+        QCOMPARE(tests.failed(), 1);
+        QVERIFY(tests.output().contains("test passed"));
+        QVERIFY(tests.output().contains("failing test"));
+
+        int passRow = -1;
+        for (int row = 0; row < tests.model()->rowCount(); ++row)
+            if (tests.model()->index(row, 0).data(Qt::DisplayRole).toString() == QString("pass.ro"))
+                passRow = row;
+        QVERIFY(passRow >= 0);
+        tests.openTest(passRow);
+        QCOMPARE(backend.fileName(), QString("pass.ro"));
+
+        int failRow = -1;
+        for (int row = 0; row < tests.model()->rowCount(); ++row)
+            if (tests.model()->index(row, 0).data(Qt::DisplayRole).toString() == QString("fail.ro"))
+                failRow = row;
+        QVERIFY(failRow >= 0);
+        QSignalSpy jumps(&tests, &TestRunner::jumpRequested);
+        tests.openTest(failRow);
+        QCOMPARE(backend.fileName(), QString("fail.ro"));
+        QCOMPARE(jumps.count(), 1);
+        const QList<QVariant> jump = jumps.takeFirst();
+        QCOMPARE(jump.at(1).toInt(), 3);
+        QCOMPARE(jump.at(2).toInt(), 5);
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
+    void refactorRenamesProjectSymbols() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("src"));
+        QVERIFY(QDir(dir.path()).mkpath("tests"));
+        QVERIFY(write(dir.filePath("rolang.toml"),
+                      "name = \"refactor\"\nentry = \"src/main.ro\"\n"));
+        const QString mainFile = dir.filePath("src/main.ro");
+        const QString moduleFile = dir.filePath("src/module.ro");
+        const QString utilFile = dir.filePath("tests/util.ro");
+        QVERIFY(write(mainFile,
+                      "let total := 1;\n"
+                      "let sum := total + total; // total\n"
+                      "let text := \"total\";\n"));
+        QVERIFY(write(moduleFile, "let total := 3;\n"));
+        QVERIFY(write(utilFile, "let total := 2;\nlet other := total;\n"));
+
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(workspace.openFolder(dir.path()));
+        QVERIFY(backend.openPath(mainFile));
+        QVERIFY(backend.openPath(moduleFile));
+        QVERIFY(backend.openPath(utilFile));
+        backend.activate(0);
+        Refactor refactor(&backend, &workspace);
+
+        const int position = backend.text().indexOf("total");
+        QVERIFY(position > 0);
+        QCOMPARE(refactor.renameSymbol(mainFile, position, "1bad"), 0);
+        QVERIFY(refactor.message().contains("valid"));
+        QCOMPARE(refactor.renameSymbol(mainFile, position, "let"), 0);
+        QCOMPARE(refactor.renameSymbol(mainFile, position, "total"), 0);
+
+        QCOMPARE(refactor.renameSymbol(mainFile, position, "amount"), 6);
+        QCOMPARE(backend.text(), QString("let amount := 1;\n"
+                                         "let sum := amount + amount; // total\n"
+                                         "let text := \"total\";\n"));
+        QCOMPARE(backend.textAtPath(moduleFile), QString("let amount := 3;\n"));
+        QCOMPARE(backend.textAtPath(utilFile), QString("let amount := 2;\nlet other := amount;\n"));
+        QFile moduleOnDisk(moduleFile);
+        QVERIFY(moduleOnDisk.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(moduleOnDisk.readAll()), QString("let total := 3;\n"));
+        QFile util(utilFile);
+        QVERIFY(util.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(util.readAll()),
+                 QString("let total := 2;\nlet other := total;\n"));
+        QVERIFY(refactor.message().contains("6"));
+        QCOMPARE(backend.modifiedCount(), 3);
+    }
+
     void lspStreamsDiagnosticsAndHover() {
         QTemporaryDir dir;
         const QString file = dir.filePath("lsp.ro");
@@ -892,6 +1012,8 @@ private slots:
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
         DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -905,7 +1027,9 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -976,6 +1100,27 @@ private slots:
         moveDown.evaluate();
         QCOMPARE(backend.text(), QString("a\nb\nc\n"));
 
+        codeEditor->setProperty("text", QString("abc\ndef\n"));
+        QQmlExpression location(engine.rootContext(), codeEditor, "goToLocation(2, 2)");
+        location.evaluate();
+        QCOMPARE(codeEditor->property("cursorPosition").toInt(), 5);
+        QQmlExpression word(engine.rootContext(), codeEditor, "currentWord()");
+        QCOMPARE(word.evaluate().toString(), QString("def"));
+
+        const QString renameFile = dir.filePath("rename.ro");
+        QVERIFY(write(renameFile, "let total := 1;\nlet sum := total + total;\n"));
+        QVERIFY(backend.openPath(renameFile));
+        codeEditor->setProperty("cursorPosition", 4);
+        QTest::keyClick(window, Qt::Key_F6, Qt::ShiftModifier);
+        auto *renameDialog = window->findChild<QObject *>("renameDialog");
+        QVERIFY(renameDialog);
+        QTRY_VERIFY(renameDialog->property("opened").toBool());
+        auto *renameField = window->findChild<QQuickItem *>("renameField");
+        QVERIFY(renameField);
+        renameField->setProperty("text", QString("amount"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.text(), QString("let amount := 1;\nlet sum := amount + amount;\n"));
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
@@ -994,6 +1139,8 @@ private slots:
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
         DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
         lsp.setServerCommand(QCoreApplication::applicationDirPath() + "/fake_lsp");
         QVERIFY(backend.openPath(file));
         lsp.start();
@@ -1012,7 +1159,9 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1066,6 +1215,8 @@ private slots:
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
         DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
         QVERIFY(backend.openPath(file));
 
         QQmlApplicationEngine engine;
@@ -1080,7 +1231,9 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -1109,6 +1262,8 @@ private slots:
         LspClient lsp(&backend, &workspace);
         Runner runner(&backend, &workspace);
         DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1122,7 +1277,9 @@ private slots:
         engine.rootContext()->setContextProperty("workspace", &workspace);
         engine.rootContext()->setContextProperty("lsp", &lsp);
         engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
         engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
         engine.rootContext()->setContextProperty("highlighter", &highlighter);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
