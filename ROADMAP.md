@@ -47,15 +47,18 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Show diagnostics inline and in a collapsible Problems panel; click a problem
   to open the file and place the cursor.
 - Hover information in a themed popup.
-- Go-to-definition (F12), find-references (Shift+F12, with a References panel),
-  and document symbols shown as an Outline in the project panel — lexical in
-  the server for now (strings/comments skipped, no shadowing or cross-file
-  resolution).
+- Go-to-definition (F12) and find-references (Shift+F12, with a References
+  panel) resolve semantically in the server (1.0.1): scope-aware with
+  shadowing respected, and `pub` module declarations resolve across files
+  (references span the workspace). Document symbols shown as an Outline in
+  the project panel remain lexical (strings/comments skipped).
 - Completion (Ctrl+Space popup: keywords, types, import-gated builtins and
   DSL statement starters for every import, device words for the
-  esp32/arduino/raspberrypi/flipper mods, and symbols declared in the file)
-  and signature help (parameter hint above the cursor with the active
-  parameter highlighted), both lexical in the server. The editor's
+  esp32/arduino/raspberrypi/flipper mods, symbols declared in the file,
+  in-scope locals, and `pub` symbols from imported modules) and signature
+  help (parameter hint above the cursor with the active parameter
+  highlighted; callees resolve semantically, including module functions
+  and shadowing lambdas). The editor's
   highlighter and import organizer likewise know all seventeen imports and
   five mods.
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and

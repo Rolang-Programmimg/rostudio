@@ -224,15 +224,18 @@ app = "src/main.ro"
   `create_password` — statement starters for the DSL imports, device words
   for the esp32/arduino/raspberrypi/flipper mods, and symbols declared in
   the file); type to filter, Up/Down to choose, Enter to insert.
-- Signature help appears automatically inside a call, with the active
-  parameter underlined.
+  Completion also offers in-scope locals and `pub` symbols from imported
+  modules.
+- Signature help appears automatically inside a call (callees resolve
+  semantically, including module functions and local lambdas), with the
+  active parameter underlined.
 - **Ctrl+T** searches symbols across the workspace (the server scans the
   project's `.ro` files); **Ctrl+.** offers code actions at the cursor
   (delete unused declaration, declare an undefined name, remove an unknown
   import) as LSP WorkspaceEdits.
-  Definition/references/symbols are lexical in `rolang lsp` for now:
-  strings and comments are skipped, but shadowing and cross-file module
-  members are not resolved semantically.
+  Definition and references resolve semantically in `rolang lsp` (1.0.1+):
+  shadowing is respected and `pub` module declarations resolve across
+  files. Symbols/Outline remain lexical (strings and comments skipped).
 - Language server status and failures are visible in the Problems bar and
   status bar. If `rolang` is missing, the IDE says so instead of failing
   silently.
