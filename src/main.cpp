@@ -22,7 +22,11 @@
 #include "debugclient.h"
 #include "gitclient.h"
 #include "lspclient.h"
+#if defined(Q_OS_LINUX)
 #include "portalfilepicker.h"
+#else
+#include "nativefilepicker.h"
+#endif
 #include "projectsearch.h"
 #include "recovery.h"
 #include "refactor.h"
@@ -59,7 +63,11 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
+#if defined(Q_OS_LINUX)
     PortalFilePicker picker;
+#else
+    NativeFilePicker picker;
+#endif
     Workspace workspace(&picker);
     Backend backend(&picker);
     Highlighter highlighter(&theme);

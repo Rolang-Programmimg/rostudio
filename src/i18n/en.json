@@ -249,6 +249,7 @@
   "RoLang 1.0": "RoLang 1.0",
   "RoLang code editor": "RoLang code editor",
   "RoLang editor": "RoLang editor",
+  "RoLang files (*.ro);;All files (*)": "RoLang files (*.ro);;All files (*)",
   "Run": "Run",
   "Run all": "Run all",
   "Run all tests": "Run all tests",

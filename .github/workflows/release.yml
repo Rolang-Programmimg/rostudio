@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build tarball and publish GitHub Release
+  linux:
+    name: Build Linux tarball
     runs-on: ubuntu-latest
     # The app ships as an Arch package built against Arch's Qt, so it is
     # released there too. Dependencies come from the package's PKGBUILD.
@@ -19,8 +19,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install git and the GitHub CLI for the checkout/release
-        run: pacman -Syu --noconfirm --needed git github-cli
+      - name: Install git for the checkout
+        run: pacman -Syu --noconfirm --needed git
 
       - uses: actions/checkout@v4
 
@@ -48,15 +48,117 @@ jobs:
       - name: Build, test, and package
         run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/release'
 
+      - name: Upload the Linux tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-linux
+          path: build/release/rostudio-*-linux-*.tar.gz
+
+  macos:
+    name: Build macOS app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out RoLang for bundling
+        uses: actions/checkout@v4
+        with:
+          repository: Rolang-Programmimg/rolang
+          path: rolang-src
+
+      - name: Install Qt
+        id: qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: mac
+          target: desktop
+          arch: clang_arm64
+
+      - name: Build RoStudio and RoLang
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qtPath }}"
+          cmake --build build -j
+          cc -std=c11 -O2 -o rolang-bin rolang-src/src/rolang.c rolang-src/src/emit.c -pthread -lm
+
+      - name: Deploy the app bundle
+        run: |
+          "${{ steps.qt.outputs.qtPath }}/bin/macdeployqt" build/rostudio.app -verbose=1
+
+      - name: Package the macOS download
+        run: |
+          version="$(sed -n 's/^project(rostudio VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)"
+          stage="rostudio-$version-macos-arm64"
+          mkdir -p "$stage"
+          cp -R build/rostudio.app "$stage/"
+          cp rolang-bin "$stage/rolang"
+          ditto -c -k --keep_parent "$stage" "rostudio-$version-macos-arm64.zip"
+
+      - name: Upload the macOS download
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-macos
+          path: rostudio-*-macos-arm64.zip
+
+  windows:
+    name: Build Windows zip
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        id: qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+
+      - name: Build RoStudio
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qtPath }}"
+          cmake --build build --config Release -j
+
+      - name: Deploy Qt runtime files
+        run: |
+          & "${{ steps.qt.outputs.qtPath }}\bin\windeployqt.exe" build\Release\rostudio.exe --release
+
+      - name: Package the Windows download
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(rostudio VERSION ([^ ]*)').Matches.Groups[1].Value
+          $stage = "rostudio-$version-windows-x64"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -Recurse build\Release\* $stage
+          Compress-Archive -Path $stage -DestinationPath "rostudio-$version-windows-x64.zip"
+
+      - name: Upload the Windows download
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-windows
+          path: rostudio-*-windows-x64.zip
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: asset-*
+          merge-multiple: true
+          path: dist
+
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config --global --add safe.directory "$PWD"
-          version="$(sed -n 's/^project(rostudio VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)"
-          tarball="$(ls build/release/rostudio-$version-linux-*.tar.gz)"
-          echo "Publishing RoStudio $version from $tarball"
-          gh release create "v$version" \
-            --title "RoStudio $version" \
-            --notes "Download the tarball below, extract it, and run ./install.sh (installs to ~/.local by default; set PREFIX to override). Requires Qt 6 and rolang on PATH." \
-            "$tarball"
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "RoStudio ${GITHUB_REF_NAME#v}" \
+            --notes "Downloads: Linux tarball (extract, run ./install.sh), macOS zip (open the app; rolang is bundled next to it — add it to PATH), Windows zip (run rostudio.exe). Requires Qt 6 bundled in each download; rolang is required for language features (bundled on macOS, separate on Linux/Windows)." \
+            dist/*

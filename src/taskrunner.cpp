@@ -291,8 +291,13 @@ void TaskRunner::runRow(int row) {
     emit statusChanged();
 
     m_process->setWorkingDirectory(root);
+#if defined(Q_OS_WIN)
+    m_process->setProgram(QStringLiteral("cmd.exe"));
+    m_process->setArguments({QStringLiteral("/c"), m_tasks.at(row).command});
+#else
     m_process->setProgram(QStringLiteral("/bin/sh"));
     m_process->setArguments({QStringLiteral("-c"), m_tasks.at(row).command});
+#endif
     m_timeout.start();
     m_process->start();
 }

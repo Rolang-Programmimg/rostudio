@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rostudio VERSION 0.18.0 LANGUAGES CXX)
+project(rostudio VERSION 0.19.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,21 +9,44 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+set(ROSTUDIO_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The XDG portal file chooser (Linux desktops) speaks D-Bus; other
+  # platforms use the native dialogs in nativefilepicker.cpp instead.
+  list(APPEND ROSTUDIO_QT_COMPONENTS DBus)
+else()
+  list(APPEND ROSTUDIO_QT_COMPONENTS Widgets)
+endif()
+find_package(Qt6 REQUIRED COMPONENTS ${ROSTUDIO_QT_COMPONENTS})
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
 file(GLOB rostudio_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM rostudio_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(REMOVE_ITEM rostudio_sources ${CMAKE_SOURCE_DIR}/src/nativefilepicker.cpp
+                                    ${CMAKE_SOURCE_DIR}/src/nativefilepicker.h)
+else()
+  list(REMOVE_ITEM rostudio_sources ${CMAKE_SOURCE_DIR}/src/portalfilepicker.cpp
+                                    ${CMAKE_SOURCE_DIR}/src/portalfilepicker.h)
+endif()
 add_library(rostudio_core STATIC ${rostudio_sources})
 target_include_directories(rostudio_core PUBLIC src)
 target_link_libraries(rostudio_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_libraries(rostudio_core PUBLIC Qt6::DBus)
+else()
+  target_link_libraries(rostudio_core PUBLIC Qt6::Widgets)
+endif()
 target_compile_options(rostudio_core PUBLIC -Wall -Wextra)
 target_compile_definitions(rostudio_core PUBLIC ROSTUDIO_VERSION="${PROJECT_VERSION}")
 
 add_executable(rostudio src/main.cpp src/resources.qrc)
 target_link_libraries(rostudio PRIVATE rostudio_core)
+if(APPLE)
+  set_target_properties(rostudio PROPERTIES MACOSX_BUNDLE TRUE)
+endif()
 
 # A minimal stdio LSP server, used only by rostudio_tests.
 add_executable(fake_lsp tests/fake_lsp.cpp)
