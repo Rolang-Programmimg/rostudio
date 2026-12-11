@@ -41,6 +41,7 @@ ApplicationWindow {
     property point cursorPoint: Qt.point(0, 0)
     property bool symbolSearchPending: false
     property bool codeActionRequested: false
+    property bool awaitingLspRename: false
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
@@ -309,6 +310,18 @@ ApplicationWindow {
     }
 
     function applyRename() {
+        // Locals rename through the language server (scope-aware); top-level
+        // names use the project-wide lexical rename.
+        const newName = renameField.text.trim();
+        if (refactor.declarationKind(backend.filePath, editor.cursorPosition) === "local"
+            && lsp.requestRename(backend.filePath, editor.cursorPosition, newName)) {
+            win.awaitingLspRename = true;
+            return;
+        }
+        win.applyRenameLexical();
+    }
+
+    function applyRenameLexical() {
         const count = refactor.renameSymbol(backend.filePath, editor.cursorPosition,
                                             renameField.text.trim());
         if (count <= 0) {
@@ -2133,6 +2146,22 @@ ApplicationWindow {
         function onRevealPosition(position) {
             editor.cursorPosition = position;
             editor.forceActiveFocus();
+        }
+
+        function onRenameApplied(count) {
+            if (!win.awaitingLspRename)
+                return;
+            win.awaitingLspRename = false;
+            renameDialog.close();
+            backend.reportMessage(qsTr("Renamed %1 occurrences.").arg(count));
+            editor.forceActiveFocus();
+        }
+
+        function onRenameFailed() {
+            if (!win.awaitingLspRename)
+                return;
+            win.awaitingLspRename = false;
+            win.applyRenameLexical();
         }
 
         function onDefinitionFound(path, line, character) {

@@ -70,6 +70,7 @@ public:
     Q_INVOKABLE void requestWorkspaceSymbols(const QString &query);
     Q_INVOKABLE void requestCodeActions(const QString &path, int position);
     Q_INVOKABLE bool applyCodeAction(int index);
+    Q_INVOKABLE bool requestRename(const QString &path, int position, const QString &newName);
     Q_INVOKABLE void clearHover();
     Q_INVOKABLE void revealProblem(int row);
     Q_INVOKABLE QVariantList quickFixesFor(int row) const;
@@ -85,6 +86,8 @@ signals:
     void signatureChanged();
     void workspaceSymbolsChanged();
     void codeActionsChanged();
+    void renameApplied(int count);
+    void renameFailed();
     void diagnosticsChanged();
     void revealPosition(int position);
 
@@ -142,6 +145,8 @@ private:
     QString m_signatureLabel;
     int m_workspaceSymbolsRequestId = -1;
     int m_codeActionsRequestId = -1;
+    int m_renameRequestId = -1;
+    bool applyEditList(const QVariantList &edits);
     QVariantList m_workspaceSymbols;
     QVariantList m_codeActions;
     QString m_symbolsPath;

@@ -221,6 +221,7 @@
   "Rename symbol": "Omdøb symbol",
   "Renamed %1 occurrences in %2 files.": "Omdøbte %1 forekomster i %2 filer.",
   "Renamed %1 occurrences in %2 files; could not write %3.": "Omdøbte %1 forekomster i %2 filer; kunne ikke skrive %3.",
+  "Renamed %1 occurrences.": "Omdøbte %1 forekomster.",
   "Replace": "Erstat",
   "Replace All": "Erstat alle",
   "Replace with": "Erstat med",

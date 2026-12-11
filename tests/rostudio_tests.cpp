@@ -1222,6 +1222,13 @@ private slots:
         QVERIFY(backend.openPath(mainFile));
         Refactor refactor(&backend, &workspace);
 
+        QCOMPARE(refactor.declarationKind(mainFile, backend.text().indexOf(QString("total"))),
+                 QString("local"));
+        QCOMPARE(refactor.declarationKind(mainFile, backend.text().indexOf(QString("dup"))),
+                 QString("local"));
+        QCOMPARE(refactor.declarationKind(mainFile, backend.text().indexOf(QString("helper"))),
+                 QString("top"));
+
         // Organize imports: sorted, deduplicated.
         QVERIFY(refactor.organizeImports(mainFile));
         QVERIFY(backend.text().startsWith(QString("rolang::import::<io>\nrolang::import::<quickprt>\n")));
@@ -1351,6 +1358,12 @@ private slots:
         QTRY_COMPARE(lsp.workspaceSymbols().size(), 1);
         QCOMPARE(lsp.workspaceSymbols().first().toMap().value("name").toString(), QString("greet"));
         QCOMPARE(lsp.workspaceSymbols().first().toMap().value("column").toInt(), 8);
+
+        QSignalSpy renameApplied(&lsp, &LspClient::renameApplied);
+        QVERIFY(lsp.requestRename(file, 4, QStringLiteral("good")));
+        QTRY_COMPARE(renameApplied.count(), 1);
+        QCOMPARE(renameApplied.first().at(0).toInt(), 1);
+        QCOMPARE(backend.text(), QString("good bad := 1;\n"));
 
         lsp.requestCodeActions(file, 4);
         QTRY_COMPARE(lsp.codeActions().size(), 1);

@@ -106,9 +106,11 @@ app = "src/main.ro"
 
 ### Refactoring and tests
 
-- **Shift+F6** renames the symbol under the cursor across every `.ro` file in
-  the project. Comments and string literals are left alone, open buffers update
-  in place, and closed files are rewritten atomically.
+- **Shift+F6** renames the symbol under the cursor. Locals, parameters, and
+  loop variables rename through the language server's scope-aware rename
+  (shadowed names in inner blocks are untouched); top-level functions and
+  types rename across every `.ro` file in the project. Comments and string
+  literals are left alone either way.
 - The rename dialog checks the new name before applying it, reports how many
   occurrences changed, and refuses keywords or names that are not identifiers.
   Rename is lexical for now: it does not resolve shadowed names or unrelated
@@ -374,12 +376,12 @@ the RoLang repository (`make install`) is enough.
 
 Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
-still needs semantic rename through the language server.
+is complete.
 Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
 variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
-`rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
-semantic rename.
+`rolang compile`, format-on-save, and clickable output paths. Step 3 is
+complete.

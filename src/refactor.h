@@ -24,6 +24,10 @@ public:
 
     Q_INVOKABLE QString symbolAt(const QString &path, int position) const;
     Q_INVOKABLE bool canRename(const QString &path, int position) const;
+    // "local" for let/parameter/for declarations (scope-aware LSP rename
+    // applies), "top" for functions/types (project-wide lexical rename), or
+    // empty when the word is not declared in the file.
+    Q_INVOKABLE QString declarationKind(const QString &path, int position) const;
     Q_INVOKABLE int renameSymbol(const QString &path, int position, const QString &newName);
     // Sorts and deduplicates the file's `rolang::import` lines. Returns true
     // when the text changed.

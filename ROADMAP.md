@@ -54,7 +54,10 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
   code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
   and remove-unknown-import).
-- Still to grow in RoLang's LSP: semantic rename.
+- Scope-aware rename in the server (`prepareRename`/`rename`: locals,
+  parameters, and loop variables resolved by enclosing block, shadowing
+  respected). The IDE routes locals through it and top-level names through
+  the project-wide lexical rename.
 
 ## Step 4 — run, check, format, build (core done)
 
@@ -101,8 +104,7 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   parameters; outer-variable mutation refused), quick fixes in the Problems
   panel (delete unused variable, declare undefined variable, remove unknown
   import), and unused parameter/import inspections.
-- Still to add: semantic rename through the language server (the lexical
-  rename and quick fixes above cover the common cases).
+- Semantic rename (above) covers locals; top-level rename stays lexical.
 
 ## Step 8 — project and VCS tooling (core done)
 

@@ -279,6 +279,7 @@ void LspClient::stop() {
     m_signatureRequestId = -1;
     m_workspaceSymbolsRequestId = -1;
     m_codeActionsRequestId = -1;
+    m_renameRequestId = -1;
     clearSignature();
     if (!m_references.isEmpty()) {
         m_references.clear();
@@ -445,8 +446,32 @@ void LspClient::requestCodeActions(const QString &path, int position) {
 bool LspClient::applyCodeAction(int index) {
     if (index < 0 || index >= m_codeActions.size())
         return false;
-    const QVariantList edits = m_codeActions.at(index).toMap().value(QStringLiteral("edits")).toList();
+    return applyEditList(
+        m_codeActions.at(index).toMap().value(QStringLiteral("edits")).toList());
+}
 
+bool LspClient::requestRename(const QString &path, int position, const QString &newName) {
+    if (!m_ready || !m_backend || newName.isEmpty())
+        return false;
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size())
+        return false;
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("position"),
+                  QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
+    params.insert(QStringLiteral("newName"), newName);
+    m_renameRequestId = sendRequest(QStringLiteral("textDocument/rename"), params);
+    return true;
+}
+
+bool LspClient::applyEditList(const QVariantList &edits) {
     // Group edits by file, then apply each file's edits back to front so
     // earlier offsets stay valid.
     QMap<QString, QVariantList> byPath;
@@ -805,6 +830,37 @@ void LspClient::handleResponse(const QJsonObject &message) {
         }
         m_codeActions = actions;
         emit codeActionsChanged();
+        return;
+    }
+    if (id == m_renameRequestId) {
+        m_renameRequestId = -1;
+        const QJsonObject changes = message.value(QStringLiteral("result")).toObject()
+                                        .value(QStringLiteral("changes")).toObject();
+        QVariantList edits;
+        for (auto it = changes.begin(); it != changes.end(); ++it) {
+            const QString path = normalizedPath(pathForUri(it.key()));
+            for (const QJsonValue &editValue : it.value().toArray()) {
+                const QJsonObject edit = editValue.toObject();
+                const QJsonObject range = edit.value(QStringLiteral("range")).toObject();
+                const QJsonObject start = range.value(QStringLiteral("start")).toObject();
+                const QJsonObject end = range.value(QStringLiteral("end")).toObject();
+                QVariantMap entry;
+                entry.insert(QStringLiteral("path"), path);
+                entry.insert(QStringLiteral("line"), start.value(QStringLiteral("line")).toInt());
+                entry.insert(QStringLiteral("column"), start.value(QStringLiteral("character")).toInt());
+                entry.insert(QStringLiteral("endLine"), end.value(QStringLiteral("line")).toInt());
+                entry.insert(QStringLiteral("endColumn"), end.value(QStringLiteral("character")).toInt());
+                entry.insert(QStringLiteral("newText"), edit.value(QStringLiteral("newText")).toString());
+                edits.append(entry);
+            }
+        }
+        if (edits.isEmpty()) {
+            emit renameFailed();
+        } else if (applyEditList(edits)) {
+            emit renameApplied(edits.size());
+        } else {
+            emit renameFailed();
+        }
         return;
     }
     if (id != m_hoverRequestId)

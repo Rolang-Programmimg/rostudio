@@ -205,6 +205,23 @@ int main(int argc, char **argv) {
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},
                              {QStringLiteral("result"), QJsonArray{action}}});
+        } else if (method == QLatin1String("textDocument/rename")) {
+            const QString uri = message.value(QStringLiteral("params")).toObject()
+                                    .value(QStringLiteral("textDocument")).toObject()
+                                    .value(QStringLiteral("uri")).toString();
+            const QString newName = message.value(QStringLiteral("params")).toObject()
+                                      .value(QStringLiteral("newName")).toString();
+            const QJsonObject range{
+                {QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 0}}},
+                {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 3}}}};
+            const QJsonObject edit{
+                {QStringLiteral("range"), range},
+                {QStringLiteral("newText"), newName}};
+            const QJsonObject changes{{uri, QJsonArray{edit}}};
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"),
+                              QJsonObject{{QStringLiteral("changes"), changes}}}});
         } else if (method == QLatin1String("shutdown")) {
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},

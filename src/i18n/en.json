@@ -221,6 +221,7 @@
   "Rename symbol": "Rename symbol",
   "Renamed %1 occurrences in %2 files.": "Renamed %1 occurrences in %2 files.",
   "Renamed %1 occurrences in %2 files; could not write %3.": "Renamed %1 occurrences in %2 files; could not write %3.",
+  "Renamed %1 occurrences.": "Renamed %1 occurrences.",
   "Replace": "Replace",
   "Replace All": "Replace All",
   "Replace with": "Replace with",

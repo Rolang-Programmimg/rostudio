@@ -231,6 +231,50 @@ bool Refactor::canRename(const QString &path, int position) const {
     return !name.isEmpty() && !isKeyword(name);
 }
 
+QString Refactor::declarationKind(const QString &path, int position) const {
+    const QString name = symbolAt(path, position);
+    if (name.isEmpty()) {
+        return {};
+    }
+    QString text;
+    if (!sourceText(path, &text))
+        return {};
+    const QString escaped = QRegularExpression::escape(name);
+
+    const QRegularExpression letDecl(
+        QStringLiteral("^\\s*(?:let|mut)\\s+(?:mut\\s+)?") + escaped + QStringLiteral("\\b"),
+        QRegularExpression::MultilineOption);
+    if (letDecl.match(text).hasMatch())
+        return QStringLiteral("local");
+
+    const QRegularExpression forDecl(QStringLiteral("\\bfor\\s+") + escaped + QStringLiteral("\\s+in\\b"));
+    if (forDecl.match(text).hasMatch())
+        return QStringLiteral("local");
+
+    static const QRegularExpression signature(
+        QStringLiteral("^\\s*(?:pub\\s+)?(?:build->|stack->)\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)"),
+        QRegularExpression::MultilineOption);
+    for (auto it = signature.globalMatch(text); it.hasNext();) {
+        const QString params = it.next().captured(1);
+        const QRegularExpression paramName(QStringLiteral("\\b") + escaped
+                                           + QStringLiteral("\\s*(?::|,|$)"));
+        if (paramName.match(params).hasMatch())
+            return QStringLiteral("local");
+    }
+
+    const QRegularExpression topDecl(
+        QStringLiteral("(?:build->|stack->)\\s*") + escaped + QStringLiteral("\\s*\\("));
+    if (topDecl.match(text).hasMatch())
+        return QStringLiteral("top");
+    const QRegularExpression typeDecl(
+        QStringLiteral("^\\s*(?:pub\\s+)?(?:class|enum|interface)\\s+") + escaped
+            + QStringLiteral("\\b"),
+        QRegularExpression::MultilineOption);
+    if (typeDecl.match(text).hasMatch())
+        return QStringLiteral("top");
+    return {};
+}
+
 int Refactor::renameSymbol(const QString &path, int position, const QString &newName) {
     const QString oldName = symbolAt(path, position);
     if (oldName.isEmpty()) {
