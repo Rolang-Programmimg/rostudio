@@ -44,10 +44,13 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Show diagnostics inline and in a collapsible Problems panel; click a problem
   to open the file and place the cursor.
 - Hover information in a themed popup.
-- Still to grow in RoLang's LSP: completion, signature help,
-  go-to-definition, find-references, rename, document/workspace symbols, and
-  code actions. Those need editor UI for completion lists, parameter hints,
-  and navigation history.
+- Go-to-definition (F12), find-references (Shift+F12, with a References panel),
+  and document symbols shown as an Outline in the project panel — lexical in
+  the server for now (strings/comments skipped, no shadowing or cross-file
+  resolution).
+- Still to grow in RoLang's LSP: completion, signature help, semantic rename,
+  workspace symbols, and code actions. Those need editor UI for completion
+  lists, parameter hints, and navigation history.
 
 ## Step 4 — run, check, format, build (core done)
 

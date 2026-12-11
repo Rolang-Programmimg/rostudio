@@ -14,8 +14,9 @@ Rectangle {
     property int currentTab: 0
     signal toggleRequested()
     signal tabRequested(int tab)
+    signal locationRequested(string path, int line, int column)
 
-    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : 220) : 28
+    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : 220) : 28
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -230,6 +231,35 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.selectTab(4)
+                    }
+                }
+
+                Item {
+                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: referencesLabel.implicitWidth + 24
+
+                    Label {
+                        id: referencesLabel
+                        anchors.centerIn: parent
+                        text: qsTr("References")
+                        font.pixelSize: 11
+                        font.bold: root.currentTab === 5
+                        color: root.currentTab === 5 ? theme.foreground
+                                                     : (theme.colors.muted || theme.foreground)
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        visible: root.currentTab === 5
+                        color: theme.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectTab(5)
                     }
                 }
 
@@ -1128,6 +1158,71 @@ Rectangle {
                     function onCommitted() {
                         commitMessage.text = "";
                         commitMessage.forceActiveFocus();
+                    }
+                }
+            }
+
+            Item {
+                ListView {
+                    objectName: "referencesList"
+                    Accessible.name: qsTr("References")
+                    Accessible.role: Accessible.List
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    clip: true
+                    model: lsp.references
+                    spacing: 1
+
+                    delegate: Rectangle {
+                        id: referenceRow
+                        required property var modelData
+                        property var entry: modelData
+
+                        width: ListView.view.width
+                        height: 28
+                        color: referenceMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                        MouseArea {
+                            id: referenceMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.locationRequested(referenceRow.entry.path,
+                                                              referenceRow.entry.line + 1,
+                                                              referenceRow.entry.column + 1)
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 8
+
+                            Label {
+                                Layout.preferredWidth: 170
+                                text: referenceRow.entry.fileName + ":" + (referenceRow.entry.line + 1)
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: theme.foreground
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: referenceRow.entry.text
+                                elide: Text.ElideRight
+                                font.pixelSize: 11
+                                font.family: "JetBrainsMono Nerd Font"
+                                color: theme.colors.muted || theme.foreground
+                            }
+                        }
+                    }
+
+                    Label {
+                        anchors.centerIn: parent
+                        visible: lsp.references.length === 0
+                        text: qsTr("No references found.")
+                        font.pixelSize: 12
+                        color: theme.colors.muted || theme.foreground
                     }
                 }
             }

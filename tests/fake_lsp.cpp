@@ -110,6 +110,49 @@ int main(int argc, char **argv) {
                                           {QStringLiteral("range"),
                                            QJsonObject{{QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 0}}},
                                                        {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 3}}}}}}}});
+        } else if (method == QLatin1String("textDocument/definition")) {
+            const QString uri = message.value(QStringLiteral("params")).toObject()
+                                    .value(QStringLiteral("textDocument")).toObject()
+                                    .value(QStringLiteral("uri")).toString();
+            const QJsonObject range{
+                {QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 0}}},
+                {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 3}}}};
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"),
+                              QJsonObject{{QStringLiteral("uri"), uri},
+                                          {QStringLiteral("range"), range}}}});
+        } else if (method == QLatin1String("textDocument/references")) {
+            const QString uri = message.value(QStringLiteral("params")).toObject()
+                                    .value(QStringLiteral("textDocument")).toObject()
+                                    .value(QStringLiteral("uri")).toString();
+            auto location = [&uri](int line, int character) {
+                const QJsonObject range{
+                    {QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}}},
+                    {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character + 3}}}};
+                return QJsonObject{{QStringLiteral("uri"), uri},
+                                   {QStringLiteral("range"), range}};
+            };
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"),
+                              QJsonArray{location(0, 0), location(1, 2)}}});
+        } else if (method == QLatin1String("textDocument/documentSymbol")) {
+            const QJsonObject range{
+                {QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 0}}},
+                {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), 2}, {QStringLiteral("character"), 2}}}};
+            const QJsonObject selection{
+                {QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 8}}},
+                {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 13}}}};
+            const QJsonObject symbol{
+                {QStringLiteral("name"), QStringLiteral("greet")},
+                {QStringLiteral("kind"), 12},
+                {QStringLiteral("detail"), QStringLiteral("build-> greet")},
+                {QStringLiteral("range"), range},
+                {QStringLiteral("selectionRange"), selection}};
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"), QJsonArray{symbol}}});
         } else if (method == QLatin1String("shutdown")) {
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},

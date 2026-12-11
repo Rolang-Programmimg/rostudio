@@ -3,12 +3,12 @@
 A native, keyboard-first IDE for RoLang, built with C++ and Qt Quick for
 Omarchy.
 
-![RoStudio showing project tasks and build targets in the Tasks panel](docs/rostudio.png)
+![RoStudio with the project tree and document Outline in the project panel](docs/rostudio.png)
 
 RoStudio is being built in deliberate steps. **Step 1** was the editor
 foundation. **Step 2** was the workspace and tabs. **Step 3** was language
-intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, and
-hover. **Step 4** was the RoLang toolchain: run, check, format, build, and an
+intelligence: a live `rolang lsp`, inline diagnostics, a Problems panel, hover,
+definition, references, and document symbols. **Step 4** was the RoLang toolchain: run, check, format, build, and an
 output panel. **Step 5** was navigation and editing. **Step 6** was the
 debugger: breakpoints, entry pause, stepping, call stack, variables, and debug
 output. **Step 7** was refactoring and tests: project-wide rename and a test
@@ -163,6 +163,13 @@ app = "src/main.ro"
 - A collapsible **Problems** panel lists every diagnostic across all open files;
   click one to open its file and place the cursor there.
 - Hover over a symbol to see the language server's definition in a popup.
+- **F12** goes to the symbol's definition; **Shift+F12** lists every
+  reference in the **References** panel (click one to jump there).
+- The project panel's **Outline** lists the current file's top-level
+  functions, types, and globals from the language server; click to jump.
+  Definition/references/symbols are lexical in `rolang lsp` for now:
+  strings and comments are skipped, but shadowing and cross-file module
+  members are not resolved semantically.
 - Language server status and failures are visible in the Problems bar and
   status bar. If `rolang` is missing, the IDE says so instead of failing
   silently.
@@ -265,6 +272,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+V` | Extract variable from the selection |
 | `Ctrl+Alt+N` | Inline variable |
 | `Ctrl+Alt+O` | Organize imports |
+| `F12` / `Shift+F12` | Go to definition / find references |
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
@@ -348,5 +356,4 @@ variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
-completion, signature help, go-to-definition, references, semantic rename,
-symbols, and code actions.
+completion, signature help, semantic rename, and code actions.

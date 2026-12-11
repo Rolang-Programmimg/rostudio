@@ -76,6 +76,8 @@ ApplicationWindow {
         { title: qsTr("Organize imports"), subtitle: "Ctrl+Alt+O", action: "organizeImports" },
         { title: qsTr("Safe delete"), action: "safeDelete" },
         { title: qsTr("Run inspections"), action: "inspections" },
+        { title: qsTr("Go to definition"), subtitle: "F12", action: "definition" },
+        { title: qsTr("Find references"), subtitle: "Shift+F12", action: "references" },
         { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
         { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
@@ -360,6 +362,26 @@ ApplicationWindow {
         }
     }
 
+    function openLocation(path, line, column) {
+        if (path.length > 0 && path !== backend.filePath)
+            backend.openPath(path);
+        editor.goToLocation(line, column);
+    }
+
+    function goToDefinition() {
+        if (!backend.hasFile)
+            return;
+        lsp.goToDefinition(backend.filePath, editor.cursorPosition);
+    }
+
+    function findReferences() {
+        if (!backend.hasFile)
+            return;
+        win.problemsOpen = true;
+        win.bottomTab = 5;
+        lsp.findReferences(backend.filePath, editor.cursorPosition);
+    }
+
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
@@ -441,6 +463,10 @@ ApplicationWindow {
             win.safeDeleteCurrent();
         } else if (action === "inspections") {
             win.runInspections();
+        } else if (action === "definition") {
+            win.goToDefinition();
+        } else if (action === "references") {
+            win.findReferences();
         } else if (action === "comment") {
             editor.toggleComment();
         } else if (action === "duplicate") {
@@ -518,6 +544,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+V"; enabled: !win.dialogOpen && editor.selectionLength > 0; onActivated: win.openExtract() }
     Shortcut { sequence: "Ctrl+Alt+N"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.inlineCurrentVariable() }
     Shortcut { sequence: "Ctrl+Alt+O"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.organizeCurrentImports() }
+    Shortcut { sequence: "F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.goToDefinition() }
+    Shortcut { sequence: "Shift+F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.findReferences() }
 
     onClosing: (close) => {
         if (win.quitting)
@@ -726,6 +754,9 @@ ApplicationWindow {
                     Layout.preferredWidth: visible ? 260 : 0
                     Layout.fillHeight: true
                     visible: workspace.hasFolder
+                    onLocationRequested: function(path, line, column) {
+                        win.openLocation(path, line, column);
+                    }
                 }
 
                 ColumnLayout {
@@ -1046,6 +1077,9 @@ ApplicationWindow {
                         expanded: win.problemsOpen
                         currentTab: win.bottomTab
                         onToggleRequested: win.problemsOpen = !win.problemsOpen
+                        onLocationRequested: function(path, line, column) {
+                            win.openLocation(path, line, column);
+                        }
                         onTabRequested: function(tab) {
                             win.bottomTab = tab;
                             win.problemsOpen = true;
@@ -1520,6 +1554,8 @@ ApplicationWindow {
                     { keys: "Ctrl+Alt+V", action: qsTr("Extract variable") },
                     { keys: "Ctrl+Alt+N", action: qsTr("Inline variable") },
                     { keys: "Ctrl+Alt+O", action: qsTr("Organize imports") },
+                    { keys: "F12", action: qsTr("Go to definition") },
+                    { keys: "Shift+F12", action: qsTr("Find references") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },
                     { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
@@ -1697,6 +1733,19 @@ ApplicationWindow {
         function onRevealPosition(position) {
             editor.cursorPosition = position;
             editor.forceActiveFocus();
+        }
+
+        function onDefinitionFound(path, line, character) {
+            win.openLocation(path, line + 1, character + 1);
+        }
+
+        function onDefinitionNotFound() {
+            backend.reportMessage(qsTr("No definition found."), true);
+        }
+
+        function onReferencesChanged() {
+            if (lsp.references.length === 0 && win.bottomTab === 5 && win.problemsOpen)
+                backend.reportMessage(qsTr("No references found."), true);
         }
     }
 

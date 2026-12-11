@@ -7,6 +7,19 @@ import QtQuick.Layouts
 Rectangle {
     id: panel
     implicitWidth: 260
+    signal locationRequested(string path, int line, int column)
+
+    function kindGlyph(kind) {
+        if (kind === 12)
+            return "f";
+        if (kind === 5)
+            return "C";
+        if (kind === 10)
+            return "E";
+        if (kind === 11)
+            return "I";
+        return "v";
+    }
     color: Qt.lighter(theme.background, 1.02)
 
     Rectangle {
@@ -138,6 +151,7 @@ Rectangle {
             Accessible.role: Accessible.List
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 160
             clip: true
             model: workspace.model
             rootIndex: workspace.rootIndex
@@ -185,5 +199,79 @@ Rectangle {
                 }
             }
         }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            visible: lsp.documentSymbols.length > 0
+            color: theme.colors.selection
+            opacity: 0.7
+        }
+
+        Label {
+            Layout.leftMargin: 12
+            Layout.topMargin: 6
+            Layout.fillWidth: true
+            visible: lsp.documentSymbols.length > 0
+            text: qsTr("Outline")
+            font.pixelSize: 11
+            font.bold: true
+            color: theme.colors.muted || theme.foreground
+        }
+
+            ListView {
+                id: outlineList
+                objectName: "outlineList"
+                Accessible.name: qsTr("Outline")
+                Accessible.role: Accessible.List
+                Layout.fillWidth: true
+                Layout.bottomMargin: 6
+                Layout.preferredHeight: Math.min(180, Math.max(28, lsp.documentSymbols.length * 26))
+                clip: true
+                model: lsp.documentSymbols
+                spacing: 1
+
+                delegate: Rectangle {
+                    id: symbolRow
+                    required property var modelData
+                    property var entry: modelData
+
+                    width: ListView.view.width
+                    height: 26
+                    color: symbolMouse.containsMouse ? theme.colors.selection : "transparent"
+
+                    MouseArea {
+                        id: symbolMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.locationRequested(backend.filePath,
+                                                           symbolRow.entry.line + 1,
+                                                           symbolRow.entry.column + 1)
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        Label {
+                            Layout.preferredWidth: 16
+                            text: panel.kindGlyph(symbolRow.entry.kind)
+                            font.pixelSize: 11
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            color: theme.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: symbolRow.entry.name
+                            elide: Text.ElideRight
+                            font.pixelSize: 12
+                            color: theme.foreground
+                        }
+                    }
+                }
+            }
     }
 }

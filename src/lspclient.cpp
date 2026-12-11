@@ -17,6 +17,20 @@
 
 namespace {
 
+bool parseLocation(const QJsonValue &value, QString *path, int *line, int *character) {
+    const QJsonObject object = value.isArray() && value.toArray().size() > 0
+                                   ? value.toArray().at(0).toObject()
+                                   : value.toObject();
+    if (object.isEmpty())
+        return false;
+    const QJsonObject start = object.value(QStringLiteral("range")).toObject()
+                                  .value(QStringLiteral("start")).toObject();
+    *path = object.value(QStringLiteral("uri")).toString();
+    *line = start.value(QStringLiteral("line")).toInt(-1);
+    *character = start.value(QStringLiteral("character")).toInt(-1);
+    return *line >= 0 && *character >= 0 && !path->isEmpty();
+}
+
 QString stripCodeFence(QString text) {
     text = text.trimmed();
     if (!text.startsWith(QLatin1String("```")))
@@ -35,6 +49,12 @@ QString stripCodeFence(QString text) {
 LspClient::LspClient(Backend *backend, Workspace *workspace, QObject *parent)
     : QObject(parent), m_backend(backend), m_workspace(workspace) {
     m_problems = new DiagnosticsModel(&m_diagnostics, this);
+    m_symbolsTimer.setSingleShot(true);
+    m_symbolsTimer.setInterval(600);
+    connect(&m_symbolsTimer, &QTimer::timeout, this, [this] {
+        if (m_backend && m_backend->hasFile())
+            requestDocumentSymbols(m_backend->filePath());
+    });
 
     m_process = new QProcess(this);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &LspClient::readMessages);
@@ -89,6 +109,7 @@ LspClient::LspClient(Backend *backend, Workspace *workspace, QObject *parent)
                     document.version = 0;
                     document.opened = false;
                     openDocument(normalized, document);
+                    m_symbolsTimer.start();
                 });
         connect(m_backend, &Backend::documentTextChanged, this,
                 [this](const QString &path, const QString &text) {
@@ -96,13 +117,17 @@ LspClient::LspClient(Backend *backend, Workspace *workspace, QObject *parent)
                     DocumentState &document = m_documents[normalized];
                     document.text = text;
                     changeDocument(normalized, document);
+                    m_symbolsTimer.start();
                 });
         connect(m_backend, &Backend::documentClosed, this, [this](const QString &path) {
             const QString normalized = normalizedPath(path);
             closeDocument(normalized);
             m_documents.remove(normalized);
         });
-        connect(m_backend, &Backend::currentIndexChanged, this, &LspClient::clearHover);
+        connect(m_backend, &Backend::currentIndexChanged, this, [this] {
+            clearHover();
+            m_symbolsTimer.start();
+        });
 
         // A window created before the client gets constructed can already hold
         // the active named file; seed it, but let start() do the didOpen.
@@ -227,6 +252,17 @@ void LspClient::stop() {
     m_diagnostics.clear();
     m_byPath.clear();
     rebuildDiagnostics();
+    m_definitionRequestId = -1;
+    m_referencesRequestId = -1;
+    m_symbolsRequestId = -1;
+    if (!m_references.isEmpty()) {
+        m_references.clear();
+        emit referencesChanged();
+    }
+    if (!m_documentSymbols.isEmpty()) {
+        m_documentSymbols.clear();
+        emit symbolsChanged();
+    }
     m_stopping = false;
     setStatus(QStringLiteral("off"));
 }
@@ -254,6 +290,57 @@ void LspClient::requestHover(const QString &path, int position) {
     params.insert(QStringLiteral("position"),
                   QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
     m_hoverRequestId = sendRequest(QStringLiteral("textDocument/hover"), params);
+}
+
+void LspClient::goToDefinition(const QString &path, int position) {
+    if (!m_ready || !m_backend)
+        return;
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size())
+        return;
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("position"),
+                  QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
+    m_definitionRequestId = sendRequest(QStringLiteral("textDocument/definition"), params);
+}
+
+void LspClient::findReferences(const QString &path, int position) {
+    if (!m_ready || !m_backend)
+        return;
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size())
+        return;
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("position"),
+                  QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
+    params.insert(QStringLiteral("context"),
+                  QJsonObject{{QStringLiteral("includeDeclaration"), true}});
+    m_referencesRequestId = sendRequest(QStringLiteral("textDocument/references"), params);
+}
+
+void LspClient::requestDocumentSymbols(const QString &path) {
+    if (!m_ready || path.isEmpty())
+        return;
+    const QString normalized = normalizedPath(path);
+    m_symbolsPath = normalized;
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    m_symbolsRequestId = sendRequest(QStringLiteral("textDocument/documentSymbol"), params);
 }
 
 void LspClient::clearHover() {
@@ -344,6 +431,70 @@ void LspClient::handleResponse(const QJsonObject &message) {
         sendNotification(QStringLiteral("initialized"), {});
         for (auto it = m_documents.begin(); it != m_documents.end(); ++it)
             openDocument(it.key(), it.value());
+        if (m_backend && m_backend->hasFile())
+            m_symbolsTimer.start();
+        return;
+    }
+    if (id == m_definitionRequestId) {
+        m_definitionRequestId = -1;
+        QString path;
+        int line = -1;
+        int character = -1;
+        if (parseLocation(message.value(QStringLiteral("result")), &path, &line, &character))
+            emit definitionFound(normalizedPath(pathForUri(path)), line, character);
+        else
+            emit definitionNotFound();
+        return;
+    }
+    if (id == m_referencesRequestId) {
+        m_referencesRequestId = -1;
+        QVariantList references;
+        for (const QJsonValue &value : message.value(QStringLiteral("result")).toArray()) {
+            QString path;
+            int line = -1;
+            int character = -1;
+            if (!parseLocation(value, &path, &line, &character))
+                continue;
+            const QString normalized = normalizedPath(pathForUri(path));
+            QVariantMap entry;
+            entry.insert(QStringLiteral("path"), normalized);
+            entry.insert(QStringLiteral("line"), line);
+            entry.insert(QStringLiteral("column"), character);
+            QString lineText;
+            const auto it = m_documents.constFind(normalized);
+            if (it != m_documents.constEnd()) {
+                const QStringList lines = it->text.split(QLatin1Char('\n'));
+                if (line < lines.size())
+                    lineText = lines.at(line).trimmed();
+            }
+            entry.insert(QStringLiteral("text"), lineText);
+            entry.insert(QStringLiteral("fileName"), QFileInfo(normalized).fileName());
+            references.append(entry);
+        }
+        m_references = references;
+        emit referencesChanged();
+        return;
+    }
+    if (id == m_symbolsRequestId) {
+        m_symbolsRequestId = -1;
+        QVariantList symbols;
+        for (const QJsonValue &value : message.value(QStringLiteral("result")).toArray()) {
+            const QJsonObject item = value.toObject();
+            QJsonObject start = item.value(QStringLiteral("selectionRange")).toObject()
+                                    .value(QStringLiteral("start")).toObject();
+            if (start.isEmpty())
+                start = item.value(QStringLiteral("range")).toObject()
+                              .value(QStringLiteral("start")).toObject();
+            QVariantMap entry;
+            entry.insert(QStringLiteral("name"), item.value(QStringLiteral("name")).toString());
+            entry.insert(QStringLiteral("kind"), item.value(QStringLiteral("kind")).toInt());
+            entry.insert(QStringLiteral("detail"), item.value(QStringLiteral("detail")).toString());
+            entry.insert(QStringLiteral("line"), start.value(QStringLiteral("line")).toInt(-1));
+            entry.insert(QStringLiteral("column"), start.value(QStringLiteral("character")).toInt(0));
+            symbols.append(entry);
+        }
+        m_documentSymbols = symbols;
+        emit symbolsChanged();
         return;
     }
     if (id != m_hoverRequestId)

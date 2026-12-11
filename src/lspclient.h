@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
+#include <QTimer>
 #include <QVector>
 
 #include "diagnostics.h"
@@ -22,6 +23,8 @@ class LspClient : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(QString hoverText READ hoverText NOTIFY hoverChanged)
+    Q_PROPERTY(QVariantList references READ references NOTIFY referencesChanged)
+    Q_PROPERTY(QVariantList documentSymbols READ documentSymbols NOTIFY symbolsChanged)
     Q_PROPERTY(int diagnosticCount READ diagnosticCount NOTIFY diagnosticsChanged)
     Q_PROPERTY(QAbstractItemModel *problems READ problems CONSTANT)
 
@@ -36,6 +39,8 @@ public:
     QString status() const { return m_status; }
     QString statusText() const;
     QString hoverText() const { return m_hoverText; }
+    QVariantList references() const { return m_references; }
+    QVariantList documentSymbols() const { return m_documentSymbols; }
     int diagnosticCount() const { return m_diagnostics.size(); }
     QAbstractItemModel *problems() const;
     QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
@@ -46,12 +51,19 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void requestHover(const QString &path, int position);
+    Q_INVOKABLE void goToDefinition(const QString &path, int position);
+    Q_INVOKABLE void findReferences(const QString &path, int position);
+    Q_INVOKABLE void requestDocumentSymbols(const QString &path);
     Q_INVOKABLE void clearHover();
     Q_INVOKABLE void revealProblem(int row);
 
 signals:
     void statusChanged();
     void hoverChanged();
+    void referencesChanged();
+    void symbolsChanged();
+    void definitionFound(const QString &path, int line, int character);
+    void definitionNotFound();
     void diagnosticsChanged();
     void revealPosition(int position);
 
@@ -99,6 +111,13 @@ private:
     int m_nextId = 1;
     int m_initializeId = -1;
     int m_hoverRequestId = -1;
+    int m_definitionRequestId = -1;
+    int m_referencesRequestId = -1;
+    int m_symbolsRequestId = -1;
+    QString m_symbolsPath;
+    QVariantList m_references;
+    QVariantList m_documentSymbols;
+    QTimer m_symbolsTimer;
     bool m_ready = false;
     bool m_stopping = false;
 };

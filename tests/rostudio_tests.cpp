@@ -1298,6 +1298,24 @@ private slots:
         lsp.revealProblem(0);
         QCOMPARE(backend.cursorPosition(), 0);
 
+        QSignalSpy definitionFound(&lsp, &LspClient::definitionFound);
+        lsp.goToDefinition(file, 4);
+        QTRY_COMPARE(definitionFound.count(), 1);
+        QCOMPARE(definitionFound.first().at(0).toString(), QFileInfo(file).canonicalFilePath());
+        QCOMPARE(definitionFound.first().at(1).toInt(), 0);
+        QCOMPARE(definitionFound.first().at(2).toInt(), 0);
+
+        lsp.findReferences(file, 4);
+        QTRY_COMPARE(lsp.references().size(), 2);
+        QCOMPARE(lsp.references().at(1).toMap().value("line").toInt(), 1);
+        QCOMPARE(lsp.references().at(1).toMap().value("column").toInt(), 2);
+
+        lsp.requestDocumentSymbols(file);
+        QTRY_COMPARE(lsp.documentSymbols().size(), 1);
+        QCOMPARE(lsp.documentSymbols().first().toMap().value("name").toString(), QString("greet"));
+        QCOMPARE(lsp.documentSymbols().first().toMap().value("kind").toInt(), 12);
+        QCOMPARE(lsp.documentSymbols().first().toMap().value("column").toInt(), 8);
+
         // Inspection diagnostics merge with server diagnostics without
         // replacing them, and clear independently.
         LspDiagnostic inspection;
