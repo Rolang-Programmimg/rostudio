@@ -73,7 +73,7 @@ jobs:
           version: "6.8.*"
           host: mac
           target: desktop
-          arch: clang_arm64
+          arch: clang_64
 
       - name: Build RoStudio and RoLang
         run: |
