@@ -6,6 +6,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
+#include <QStringDecoder>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -16,6 +18,16 @@
 #include "workspace.h"
 
 namespace {
+
+bool readTextFile(const QString &path, QString *text) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray bytes = file.readAll();
+    QStringDecoder decoder(QStringDecoder::Utf8);
+    *text = decoder(bytes);
+    return !decoder.hasError() && !bytes.contains('\0');
+}
 
 QString escapeHtml(const QString &text) {
     QString escaped = text;
@@ -265,6 +277,8 @@ void LspClient::stop() {
     m_symbolsRequestId = -1;
     m_completionRequestId = -1;
     m_signatureRequestId = -1;
+    m_workspaceSymbolsRequestId = -1;
+    m_codeActionsRequestId = -1;
     clearSignature();
     if (!m_references.isEmpty()) {
         m_references.clear();
@@ -394,6 +408,92 @@ void LspClient::requestSignatureHelp(const QString &path, int position) {
     params.insert(QStringLiteral("position"),
                   QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
     m_signatureRequestId = sendRequest(QStringLiteral("textDocument/signatureHelp"), params);
+}
+
+void LspClient::requestWorkspaceSymbols(const QString &query) {
+    if (!m_ready)
+        return;
+    QJsonObject params;
+    params.insert(QStringLiteral("query"), query);
+    m_workspaceSymbolsRequestId = sendRequest(QStringLiteral("workspace/symbol"), params);
+}
+
+void LspClient::requestCodeActions(const QString &path, int position) {
+    if (!m_ready || !m_backend)
+        return;
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size())
+        return;
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("range"),
+                  QJsonObject{{QStringLiteral("start"), QJsonObject{{QStringLiteral("line"), line},
+                                                                      {QStringLiteral("character"), character}}},
+                              {QStringLiteral("end"), QJsonObject{{QStringLiteral("line"), line},
+                                                                  {QStringLiteral("character"), character}}}});
+    params.insert(QStringLiteral("context"),
+                  QJsonObject{{QStringLiteral("diagnostics"), QJsonArray{}}});
+    m_codeActionsRequestId = sendRequest(QStringLiteral("textDocument/codeAction"), params);
+}
+
+bool LspClient::applyCodeAction(int index) {
+    if (index < 0 || index >= m_codeActions.size())
+        return false;
+    const QVariantList edits = m_codeActions.at(index).toMap().value(QStringLiteral("edits")).toList();
+
+    // Group edits by file, then apply each file's edits back to front so
+    // earlier offsets stay valid.
+    QMap<QString, QVariantList> byPath;
+    for (const QVariant &edit : edits)
+        byPath[edit.toMap().value(QStringLiteral("path")).toString()].append(edit);
+
+    bool ok = true;
+    for (auto it = byPath.begin(); it != byPath.end(); ++it) {
+        const QString path = it.key();
+        const bool open = m_backend && m_backend->indexOfPath(path) >= 0;
+        QString text;
+        if (open)
+            text = m_backend->textAtPath(path);
+        else if (!readTextFile(path, &text))
+            text = QString();
+
+        struct Pending {
+            int start;
+            int end;
+            QString replacement;
+        };
+        QVector<Pending> pending;
+        for (const QVariant &edit : it.value()) {
+            const QVariantMap map = edit.toMap();
+            Pending item;
+            item.start = positionFor(text, map.value(QStringLiteral("line")).toInt(),
+                                     map.value(QStringLiteral("column")).toInt());
+            item.end = positionFor(text, map.value(QStringLiteral("endLine")).toInt(),
+                                   map.value(QStringLiteral("endColumn")).toInt());
+            item.replacement = map.value(QStringLiteral("newText")).toString();
+            pending.append(item);
+        }
+        std::sort(pending.begin(), pending.end(),
+                  [](const Pending &a, const Pending &b) { return a.start > b.start; });
+        for (const Pending &item : pending)
+            text.replace(item.start, qMax(0, item.end - item.start), item.replacement);
+
+        if (open) {
+            ok = m_backend->replaceTextAtPath(path, text) && ok;
+        } else {
+            const QByteArray bytes = text.toUtf8();
+            QSaveFile output(path);
+            ok = output.open(QIODevice::WriteOnly) && output.write(bytes) == bytes.size()
+                 && output.commit() && ok;
+        }
+    }
+    return ok;
 }
 
 void LspClient::clearSignature() {
@@ -647,6 +747,64 @@ void LspClient::handleResponse(const QJsonObject &message) {
         m_signatureLabel = label;
         m_signatureText = html;
         emit signatureChanged();
+        return;
+    }
+    if (id == m_workspaceSymbolsRequestId) {
+        m_workspaceSymbolsRequestId = -1;
+        QVariantList symbols;
+        for (const QJsonValue &value : message.value(QStringLiteral("result")).toArray()) {
+            const QJsonObject item = value.toObject();
+            const QJsonObject location = item.value(QStringLiteral("location")).toObject();
+            const QJsonObject start = location.value(QStringLiteral("range")).toObject()
+                                      .value(QStringLiteral("start")).toObject();
+            QVariantMap entry;
+            entry.insert(QStringLiteral("name"), item.value(QStringLiteral("name")).toString());
+            entry.insert(QStringLiteral("kind"), item.value(QStringLiteral("kind")).toInt());
+            entry.insert(QStringLiteral("detail"), item.value(QStringLiteral("containerName")).toString());
+            entry.insert(QStringLiteral("path"),
+                         normalizedPath(pathForUri(location.value(QStringLiteral("uri")).toString())));
+            entry.insert(QStringLiteral("fileName"),
+                         QFileInfo(entry.value(QStringLiteral("path")).toString()).fileName());
+            entry.insert(QStringLiteral("line"), start.value(QStringLiteral("line")).toInt(-1));
+            entry.insert(QStringLiteral("column"), start.value(QStringLiteral("character")).toInt(0));
+            symbols.append(entry);
+        }
+        m_workspaceSymbols = symbols;
+        emit workspaceSymbolsChanged();
+        return;
+    }
+    if (id == m_codeActionsRequestId) {
+        m_codeActionsRequestId = -1;
+        QVariantList actions;
+        for (const QJsonValue &value : message.value(QStringLiteral("result")).toArray()) {
+            const QJsonObject item = value.toObject();
+            QVariantMap action;
+            action.insert(QStringLiteral("title"), item.value(QStringLiteral("title")).toString());
+            QVariantList edits;
+            const QJsonObject changes = item.value(QStringLiteral("edit")).toObject()
+                                            .value(QStringLiteral("changes")).toObject();
+            for (auto it = changes.begin(); it != changes.end(); ++it) {
+                const QString path = normalizedPath(pathForUri(it.key()));
+                for (const QJsonValue &editValue : it.value().toArray()) {
+                    const QJsonObject edit = editValue.toObject();
+                    const QJsonObject range = edit.value(QStringLiteral("range")).toObject();
+                    const QJsonObject start = range.value(QStringLiteral("start")).toObject();
+                    const QJsonObject end = range.value(QStringLiteral("end")).toObject();
+                    QVariantMap entry;
+                    entry.insert(QStringLiteral("path"), path);
+                    entry.insert(QStringLiteral("line"), start.value(QStringLiteral("line")).toInt());
+                    entry.insert(QStringLiteral("column"), start.value(QStringLiteral("character")).toInt());
+                    entry.insert(QStringLiteral("endLine"), end.value(QStringLiteral("line")).toInt());
+                    entry.insert(QStringLiteral("endColumn"), end.value(QStringLiteral("character")).toInt());
+                    entry.insert(QStringLiteral("newText"), edit.value(QStringLiteral("newText")).toString());
+                    edits.append(entry);
+                }
+            }
+            action.insert(QStringLiteral("edits"), edits);
+            actions.append(action);
+        }
+        m_codeActions = actions;
+        emit codeActionsChanged();
         return;
     }
     if (id != m_hoverRequestId)

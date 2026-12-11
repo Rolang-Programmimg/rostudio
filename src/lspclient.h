@@ -28,6 +28,8 @@ class LspClient : public QObject {
     Q_PROPERTY(QVariantList completionItems READ completionItems NOTIFY completionChanged)
     Q_PROPERTY(QString signatureText READ signatureText NOTIFY signatureChanged)
     Q_PROPERTY(QString signatureLabel READ signatureLabel NOTIFY signatureChanged)
+    Q_PROPERTY(QVariantList workspaceSymbols READ workspaceSymbols NOTIFY workspaceSymbolsChanged)
+    Q_PROPERTY(QVariantList codeActions READ codeActions NOTIFY codeActionsChanged)
     Q_PROPERTY(int diagnosticCount READ diagnosticCount NOTIFY diagnosticsChanged)
     Q_PROPERTY(QAbstractItemModel *problems READ problems CONSTANT)
 
@@ -47,6 +49,8 @@ public:
     QVariantList completionItems() const { return m_completionItems; }
     QString signatureText() const { return m_signatureText; }
     QString signatureLabel() const { return m_signatureLabel; }
+    QVariantList workspaceSymbols() const { return m_workspaceSymbols; }
+    QVariantList codeActions() const { return m_codeActions; }
     int diagnosticCount() const { return m_diagnostics.size(); }
     QAbstractItemModel *problems() const;
     QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
@@ -63,6 +67,9 @@ public:
     Q_INVOKABLE void requestCompletion(const QString &path, int position);
     Q_INVOKABLE void requestSignatureHelp(const QString &path, int position);
     Q_INVOKABLE void clearSignature();
+    Q_INVOKABLE void requestWorkspaceSymbols(const QString &query);
+    Q_INVOKABLE void requestCodeActions(const QString &path, int position);
+    Q_INVOKABLE bool applyCodeAction(int index);
     Q_INVOKABLE void clearHover();
     Q_INVOKABLE void revealProblem(int row);
     Q_INVOKABLE QVariantList quickFixesFor(int row) const;
@@ -76,6 +83,8 @@ signals:
     void definitionNotFound();
     void completionChanged();
     void signatureChanged();
+    void workspaceSymbolsChanged();
+    void codeActionsChanged();
     void diagnosticsChanged();
     void revealPosition(int position);
 
@@ -131,6 +140,10 @@ private:
     QVariantList m_completionItems;
     QString m_signatureText;
     QString m_signatureLabel;
+    int m_workspaceSymbolsRequestId = -1;
+    int m_codeActionsRequestId = -1;
+    QVariantList m_workspaceSymbols;
+    QVariantList m_codeActions;
     QString m_symbolsPath;
     QVariantList m_references;
     QVariantList m_documentSymbols;

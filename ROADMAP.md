@@ -51,8 +51,10 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Completion (Ctrl+Space popup: keywords, types, import-gated builtins, and
   symbols declared in the file) and signature help (parameter hint above the
   cursor with the active parameter highlighted), both lexical in the server.
-- Still to grow in RoLang's LSP: semantic rename, workspace symbols, and code
-  actions.
+- Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
+  code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
+  and remove-unknown-import).
+- Still to grow in RoLang's LSP: semantic rename.
 
 ## Step 4 — run, check, format, build (core done)
 
@@ -99,8 +101,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   parameters; outer-variable mutation refused), quick fixes in the Problems
   panel (delete unused variable, declare undefined variable, remove unknown
   import), and unused parameter/import inspections.
-- Still to add: semantic quick fixes from the checker and semantic rename
-  through the language server.
+- Still to add: semantic rename through the language server (the lexical
+  rename and quick fixes above cover the common cases).
 
 ## Step 8 — project and VCS tooling (core done)
 
@@ -141,3 +143,15 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   in the README each release) starts the download directly — verified: the
   `v0.13.0` asset downloads over HTTP 200 and its binary runs.
 - The README's Download section carries the link and install commands.
+
+## Step 11 — every platform
+
+- Any Linux distro: verify clean installs on Ubuntu/Debian/Fedora/Arch,
+  document per-distro dependencies (`apt`/`dnf`/`pacman`), and consider an
+  AppImage for a distro-agnostic download.
+- macOS: build for Apple Silicon (and Intel), ship a `.app`/tarball from a
+  `macos-latest` GitHub runner, and note signing/notarization limits.
+- Windows: ship a `.zip` built with `windeployqt` from a `windows-latest`
+  runner, with SmartScreen first-run notes.
+- The Release workflow becomes a matrix (Linux/macOS/Windows) uploading one
+  artifact per platform; the README download section links all three.

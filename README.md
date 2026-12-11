@@ -185,6 +185,10 @@ app = "src/main.ro"
   Up/Down to choose, Enter to insert.
 - Signature help appears automatically inside a call, with the active
   parameter underlined.
+- **Ctrl+T** searches symbols across the workspace (the server scans the
+  project's `.ro` files); **Ctrl+.** offers code actions at the cursor
+  (delete unused declaration, declare an undefined name, remove an unknown
+  import) as LSP WorkspaceEdits.
   Definition/references/symbols are lexical in `rolang lsp` for now:
   strings and comments are skipped, but shadowing and cross-file module
   members are not resolved semantically.
@@ -293,6 +297,8 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+M` | Extract function from selected lines |
 | `F12` / `Shift+F12` | Go to definition / find references |
 | `Ctrl+Space` | Code completion |
+| `Ctrl+T` | Go to symbol in workspace |
+| `Ctrl+.` | Code actions |
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
@@ -368,8 +374,7 @@ the RoLang repository (`make install`) is enough.
 
 Step 10 is done: the GitHub release above is the download link. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
-still needs checker quick fixes beyond the lexical ones above and semantic
-rename through the language server.
+still needs semantic rename through the language server.
 Step 6
 still needs a DAP adapter, watches and expression evaluation, conditional and
 log breakpoints, pause-while-running, exception breakpoints, and editing
@@ -377,4 +382,4 @@ variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
-semantic rename and code actions.
+semantic rename.

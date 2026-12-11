@@ -39,6 +39,8 @@ ApplicationWindow {
     property string extractFunctionError: ""
     property var completionAll: []
     property point cursorPoint: Qt.point(0, 0)
+    property bool symbolSearchPending: false
+    property bool codeActionRequested: false
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
@@ -83,6 +85,8 @@ ApplicationWindow {
         { title: qsTr("Go to definition"), subtitle: "F12", action: "definition" },
         { title: qsTr("Find references"), subtitle: "Shift+F12", action: "references" },
         { title: qsTr("Code completion"), subtitle: "Ctrl+Space", action: "completion" },
+        { title: qsTr("Go to symbol in workspace"), subtitle: "Ctrl+T", action: "workspaceSymbols" },
+        { title: qsTr("Code actions"), subtitle: "Ctrl+.", action: "codeActions" },
         { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
         { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
@@ -440,6 +444,28 @@ ApplicationWindow {
         editor.forceActiveFocus();
     }
 
+    function goToWorkspaceSymbol() {
+        win.symbolSearchPending = true;
+        lsp.requestWorkspaceSymbols("");
+    }
+
+    function requestCodeActions() {
+        if (!backend.hasFile)
+            return;
+        win.cursorPoint = editor.cursorViewPosition();
+        win.codeActionRequested = true;
+        lsp.requestCodeActions(backend.filePath, editor.cursorPosition);
+    }
+
+    function acceptCodeAction() {
+        const index = codeActionList.currentIndex;
+        codeActionCard.visible = false;
+        const ok = lsp.applyCodeAction(index);
+        backend.reportMessage(ok ? qsTr("Code action applied.")
+                                 : qsTr("Could not apply the code action."), !ok);
+        editor.forceActiveFocus();
+    }
+
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
@@ -456,7 +482,10 @@ ApplicationWindow {
         if (!item)
             return;
         if (item.path) {
-            backend.openPath(item.path);
+            if (item.line !== undefined)
+                win.openLocation(item.path, item.line, item.column);
+            else
+                backend.openPath(item.path);
             editor.forceActiveFocus();
             return;
         }
@@ -529,6 +558,10 @@ ApplicationWindow {
             win.findReferences();
         } else if (action === "completion") {
             win.requestCompletion();
+        } else if (action === "workspaceSymbols") {
+            win.goToWorkspaceSymbol();
+        } else if (action === "codeActions") {
+            win.requestCodeActions();
         } else if (action === "comment") {
             editor.toggleComment();
         } else if (action === "duplicate") {
@@ -610,6 +643,8 @@ ApplicationWindow {
     Shortcut { sequence: "F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.goToDefinition() }
     Shortcut { sequence: "Shift+F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.findReferences() }
     Shortcut { sequence: "Ctrl+Space"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCompletion() }
+    Shortcut { sequence: "Ctrl+T"; enabled: !win.dialogOpen; onActivated: win.goToWorkspaceSymbol() }
+    Shortcut { sequence: "Ctrl+Period"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCodeActions() }
 
     onClosing: (close) => {
         if (win.quitting)
@@ -1261,6 +1296,93 @@ ApplicationWindow {
                             }
                         }
 
+                        Rectangle {
+                            id: codeActionCard
+                            objectName: "codeActionCard"
+                            visible: false
+                            z: 47
+                            x: Math.max(8, Math.min(win.cursorPoint.x, parent.width - width - 8))
+                            y: win.cursorPoint.y + 24 + height > parent.height - 8
+                               ? Math.max(8, win.cursorPoint.y - height - 6)
+                               : win.cursorPoint.y + 24
+                            width: 300
+                            height: Math.min(220, codeActionList.contentHeight + 8)
+                            color: theme.background
+                            border.width: 1
+                            border.color: theme.colors.selection
+                            radius: Math.min(6, theme.radius)
+                            focus: true
+                            Accessible.name: qsTr("Code actions")
+                            Accessible.role: Accessible.List
+
+                            Keys.onPressed: function(event) {
+                                if (event.key === Qt.Key_Escape) {
+                                    codeActionCard.visible = false;
+                                    editor.forceActiveFocus();
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Up) {
+                                    codeActionList.currentIndex =
+                                        Math.max(0, codeActionList.currentIndex - 1);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Down) {
+                                    codeActionList.currentIndex =
+                                        Math.min(codeActionList.count - 1,
+                                                 codeActionList.currentIndex + 1);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Return
+                                           || event.key === Qt.Key_Enter
+                                           || event.key === Qt.Key_Tab) {
+                                    win.acceptCodeAction();
+                                    event.accepted = true;
+                                }
+                            }
+
+                            ListView {
+                                id: codeActionList
+                                objectName: "codeActionList"
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                clip: true
+                                spacing: 1
+                                focus: false
+                                model: lsp.codeActions
+
+                                delegate: Rectangle {
+                                    id: codeActionRow
+                                    required property int index
+                                    required property var modelData
+                                    property var entry: modelData
+
+                                    width: ListView.view.width
+                                    height: 26
+                                    radius: Math.min(3, theme.radius)
+                                    color: codeActionList.currentIndex === codeActionRow.index
+                                           ? theme.colors.selection : "transparent"
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            codeActionList.currentIndex = codeActionRow.index;
+                                            win.acceptCodeAction();
+                                        }
+                                    }
+
+                                    Label {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        text: codeActionRow.entry.title
+                                        elide: Text.ElideRight
+                                        verticalAlignment: Text.AlignVCenter
+                                        font.pixelSize: 12
+                                        color: theme.foreground
+                                    }
+                                }
+                            }
+                        }
+
                         FindBar {
                             id: findBar
                             z: 60
@@ -1832,6 +1954,8 @@ ApplicationWindow {
                     { keys: "F12", action: qsTr("Go to definition") },
                     { keys: "Shift+F12", action: qsTr("Find references") },
                     { keys: "Ctrl+Space", action: qsTr("Code completion") },
+                    { keys: "Ctrl+T", action: qsTr("Go to symbol in workspace") },
+                    { keys: "Ctrl+.", action: qsTr("Code actions") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },
                     { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
@@ -2017,6 +2141,32 @@ ApplicationWindow {
 
         function onDefinitionNotFound() {
             backend.reportMessage(qsTr("No definition found."), true);
+        }
+
+        function onWorkspaceSymbolsChanged() {
+            if (!win.symbolSearchPending)
+                return;
+            win.symbolSearchPending = false;
+            const items = lsp.workspaceSymbols.map(function(symbol) {
+                return { title: symbol.name,
+                         subtitle: symbol.fileName + ":" + (symbol.line + 1),
+                         path: symbol.path, line: symbol.line + 1,
+                         column: symbol.column + 1 };
+            });
+            commandPalette.openWith(items, qsTr("Search symbols…"));
+        }
+
+        function onCodeActionsChanged() {
+            if (!win.codeActionRequested)
+                return;
+            win.codeActionRequested = false;
+            if (lsp.codeActions.length === 0) {
+                backend.reportMessage(qsTr("No code actions available."), true);
+                return;
+            }
+            codeActionList.currentIndex = 0;
+            codeActionCard.visible = true;
+            codeActionCard.forceActiveFocus();
         }
 
         function onCompletionChanged() {

@@ -1347,6 +1347,19 @@ private slots:
         QTRY_VERIFY(lsp.signatureLabel().contains(QString("greet")));
         QVERIFY(lsp.signatureText().contains(QString("<b>")));
 
+        lsp.requestWorkspaceSymbols(QString());
+        QTRY_COMPARE(lsp.workspaceSymbols().size(), 1);
+        QCOMPARE(lsp.workspaceSymbols().first().toMap().value("name").toString(), QString("greet"));
+        QCOMPARE(lsp.workspaceSymbols().first().toMap().value("column").toInt(), 8);
+
+        lsp.requestCodeActions(file, 4);
+        QTRY_COMPARE(lsp.codeActions().size(), 1);
+        QCOMPARE(lsp.codeActions().first().toMap().value("title").toString(),
+                 QString("Delete unused variable"));
+        QVERIFY(lsp.applyCodeAction(0));
+        QCOMPARE(backend.text(), QString(""));
+        QVERIFY(!lsp.applyCodeAction(5));
+
         // Inspection diagnostics merge with server diagnostics without
         // replacing them, and clear independently.
         LspDiagnostic inspection;
