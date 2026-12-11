@@ -48,9 +48,11 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   and document symbols shown as an Outline in the project panel — lexical in
   the server for now (strings/comments skipped, no shadowing or cross-file
   resolution).
-- Still to grow in RoLang's LSP: completion, signature help, semantic rename,
-  workspace symbols, and code actions. Those need editor UI for completion
-  lists, parameter hints, and navigation history.
+- Completion (Ctrl+Space popup: keywords, types, import-gated builtins, and
+  symbols declared in the file) and signature help (parameter hint above the
+  cursor with the active parameter highlighted), both lexical in the server.
+- Still to grow in RoLang's LSP: semantic rename, workspace symbols, and code
+  actions.
 
 ## Step 4 — run, check, format, build (core done)
 
@@ -125,3 +127,16 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Accessibility names and roles for the editor, tool windows, lists, status
   bar, and icon-only controls.
 - Still to add: publishing the release artifact and package updates.
+
+## Step 10 — publish a download link
+
+- Push RoStudio to a public GitHub repository (`gh` is already logged in).
+- Tag releases (`vX.Y.Z`); `.github/workflows/release.yml` builds, tests,
+  packages with `bin/release`, and uploads the tarball to a GitHub Release.
+- Share the stable link
+  `https://github.com/<owner>/rostudio/releases/latest/download/rostudio-<version>-linux-x86_64.tar.gz`
+  — clicking it starts the download directly, no navigating the release page.
+- Put a Download section near the top of the README with that link and the
+  three install commands; verify the link in a fresh browser profile.
+- On each release the `latest` link keeps working; versioned assets stay
+  available for pinning.

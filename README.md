@@ -167,6 +167,11 @@ app = "src/main.ro"
   reference in the **References** panel (click one to jump there).
 - The project panel's **Outline** lists the current file's top-level
   functions, types, and globals from the language server; click to jump.
+- **Ctrl+Space** opens code completion (keywords, types, builtins for the
+  file's imports, and symbols declared in the file); type to filter,
+  Up/Down to choose, Enter to insert.
+- Signature help appears automatically inside a call, with the active
+  parameter underlined.
   Definition/references/symbols are lexical in `rolang lsp` for now:
   strings and comments are skipped, but shadowing and cross-file module
   members are not resolved semantically.
@@ -273,6 +278,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+N` | Inline variable |
 | `Ctrl+Alt+O` | Organize imports |
 | `F12` / `Shift+F12` | Go to definition / find references |
+| `Ctrl+Space` | Code completion |
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+D` | Duplicate line |
 | `Alt+Up` / `Alt+Down` | Move line up / down |
@@ -344,8 +350,8 @@ the RoLang repository (`make install`) is enough.
 
 ## Next
 
-Step 9 still needs the release workflow around publishing the tarball and
-package. Step 8
+Step 9 is complete except publishing, which is Step 10 (a GitHub release
+download link) in the roadmap. Step 8
 still needs package/dependency management for `rolang.toml` projects. Step 7
 still needs extract function, quick fixes from the checker, broader inspections
 (parameters, unused imports), and semantic rename through the language server.
@@ -356,4 +362,4 @@ variables in place. Step 5 still needs project-wide search, regex search,
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 still needs
-completion, signature help, semantic rename, and code actions.
+semantic rename and code actions.

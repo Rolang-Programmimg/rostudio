@@ -1316,6 +1316,15 @@ private slots:
         QCOMPARE(lsp.documentSymbols().first().toMap().value("kind").toInt(), 12);
         QCOMPARE(lsp.documentSymbols().first().toMap().value("column").toInt(), 8);
 
+        lsp.requestCompletion(file, 4);
+        QTRY_COMPARE(lsp.completionItems().size(), 2);
+        QCOMPARE(lsp.completionItems().first().toMap().value("label").toString(), QString("prt_"));
+        QCOMPARE(lsp.completionItems().first().toMap().value("insertText").toString(), QString("prt_"));
+
+        lsp.requestSignatureHelp(file, 4);
+        QTRY_VERIFY(lsp.signatureLabel().contains(QString("greet")));
+        QVERIFY(lsp.signatureText().contains(QString("<b>")));
+
         // Inspection diagnostics merge with server diagnostics without
         // replacing them, and clear independently.
         LspDiagnostic inspection;
@@ -1608,6 +1617,12 @@ private slots:
         QCOMPARE(backend.text(), QString("let sum := 1 + 2;\nlet x := sum;\n"));
         QQmlExpression extractAgain(engine.rootContext(), codeEditor, "extractVariable('sum')");
         QCOMPARE(extractAgain.evaluate().toInt(), 0);
+
+        codeEditor->setProperty("text", QString("let to := 1;\n"));
+        codeEditor->setProperty("cursorPosition", 6);
+        QQmlExpression replaceWord(engine.rootContext(), codeEditor, "replaceCurrentWord('total')");
+        QCOMPARE(replaceWord.evaluate().toInt(), 1);
+        QCOMPARE(backend.text(), QString("let total := 1;\n"));
 
         // The extract dialog drives the same operation.
         codeEditor->setProperty("text", QString("let x := 1 + 2;\n"));

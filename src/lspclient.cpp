@@ -17,6 +17,14 @@
 
 namespace {
 
+QString escapeHtml(const QString &text) {
+    QString escaped = text;
+    escaped.replace(QLatin1Char('&'), QStringLiteral("&amp;"))
+        .replace(QLatin1Char('<'), QStringLiteral("&lt;"))
+        .replace(QLatin1Char('>'), QStringLiteral("&gt;"));
+    return escaped;
+}
+
 bool parseLocation(const QJsonValue &value, QString *path, int *line, int *character) {
     const QJsonObject object = value.isArray() && value.toArray().size() > 0
                                    ? value.toArray().at(0).toObject()
@@ -255,6 +263,9 @@ void LspClient::stop() {
     m_definitionRequestId = -1;
     m_referencesRequestId = -1;
     m_symbolsRequestId = -1;
+    m_completionRequestId = -1;
+    m_signatureRequestId = -1;
+    clearSignature();
     if (!m_references.isEmpty()) {
         m_references.clear();
         emit referencesChanged();
@@ -341,6 +352,57 @@ void LspClient::requestDocumentSymbols(const QString &path) {
     params.insert(QStringLiteral("textDocument"),
                   QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
     m_symbolsRequestId = sendRequest(QStringLiteral("textDocument/documentSymbol"), params);
+}
+
+void LspClient::requestCompletion(const QString &path, int position) {
+    if (!m_ready || !m_backend)
+        return;
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size())
+        return;
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("position"),
+                  QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
+    m_completionRequestId = sendRequest(QStringLiteral("textDocument/completion"), params);
+}
+
+void LspClient::requestSignatureHelp(const QString &path, int position) {
+    if (!m_ready || !m_backend) {
+        clearSignature();
+        return;
+    }
+    const QString normalized = normalizedPath(path);
+    const auto it = m_documents.constFind(normalized);
+    if (it == m_documents.constEnd() || position < 0 || position > it->text.size()) {
+        clearSignature();
+        return;
+    }
+
+    int line = 0;
+    int character = 0;
+    lineAndCharacter(it->text, position, &line, &character);
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"),
+                  QJsonObject{{QStringLiteral("uri"), uriFor(normalized)}});
+    params.insert(QStringLiteral("position"),
+                  QJsonObject{{QStringLiteral("line"), line}, {QStringLiteral("character"), character}});
+    m_signatureRequestId = sendRequest(QStringLiteral("textDocument/signatureHelp"), params);
+}
+
+void LspClient::clearSignature() {
+    m_signatureRequestId = -1;
+    if (m_signatureLabel.isEmpty() && m_signatureText.isEmpty())
+        return;
+    m_signatureLabel.clear();
+    m_signatureText.clear();
+    emit signatureChanged();
 }
 
 void LspClient::clearHover() {
@@ -495,6 +557,64 @@ void LspClient::handleResponse(const QJsonObject &message) {
         }
         m_documentSymbols = symbols;
         emit symbolsChanged();
+        return;
+    }
+    if (id == m_completionRequestId) {
+        m_completionRequestId = -1;
+        QVariantList items;
+        const QJsonValue result = message.value(QStringLiteral("result"));
+        const QJsonArray array = result.isObject()
+                                     ? result.toObject().value(QStringLiteral("items")).toArray()
+                                     : result.toArray();
+        for (const QJsonValue &value : array) {
+            const QJsonObject item = value.toObject();
+            const QString label = item.value(QStringLiteral("label")).toString();
+            if (label.isEmpty())
+                continue;
+            QVariantMap entry;
+            entry.insert(QStringLiteral("label"), label);
+            entry.insert(QStringLiteral("kind"), item.value(QStringLiteral("kind")).toInt());
+            entry.insert(QStringLiteral("detail"), item.value(QStringLiteral("detail")).toString());
+            QString insertText = item.value(QStringLiteral("insertText")).toString();
+            entry.insert(QStringLiteral("insertText"), insertText.isEmpty() ? label : insertText);
+            items.append(entry);
+        }
+        m_completionItems = items;
+        emit completionChanged();
+        return;
+    }
+    if (id == m_signatureRequestId) {
+        m_signatureRequestId = -1;
+        const QJsonObject result = message.value(QStringLiteral("result")).toObject();
+        const QJsonArray signatures = result.value(QStringLiteral("signatures")).toArray();
+        if (signatures.isEmpty()) {
+            clearSignature();
+            return;
+        }
+        const int activeSignature =
+            qBound(0, result.value(QStringLiteral("activeSignature")).toInt(0), signatures.size() - 1);
+        const QJsonObject signature = signatures.at(activeSignature).toObject();
+        const QString label = signature.value(QStringLiteral("label")).toString();
+        const int activeParameter = signature.value(QStringLiteral("activeParameter")).toInt(
+            result.value(QStringLiteral("activeParameter")).toInt(0));
+        QString html = escapeHtml(label);
+        const QJsonArray parameters = signature.value(QStringLiteral("parameters")).toArray();
+        if (activeParameter >= 0 && activeParameter < parameters.size()) {
+            const QJsonValue paramLabel =
+                parameters.at(activeParameter).toObject().value(QStringLiteral("label"));
+            if (paramLabel.isArray() && paramLabel.toArray().size() == 2) {
+                const int start = qBound(0, paramLabel.toArray().at(0).toInt(-1), label.size());
+                const int end = qBound(start, paramLabel.toArray().at(1).toInt(-1), label.size());
+                if (end > start) {
+                    html = escapeHtml(label.left(start)) + QStringLiteral("<b><u>")
+                           + escapeHtml(label.mid(start, end - start)) + QStringLiteral("</u></b>")
+                           + escapeHtml(label.mid(end));
+                }
+            }
+        }
+        m_signatureLabel = label;
+        m_signatureText = html;
+        emit signatureChanged();
         return;
     }
     if (id != m_hoverRequestId)

@@ -36,6 +36,8 @@ ApplicationWindow {
     property int hoverPosition: -1
     property string renameError: ""
     property string extractError: ""
+    property var completionAll: []
+    property point cursorPoint: Qt.point(0, 0)
     property point hoverPoint: Qt.point(0, 0)
     readonly property bool dialogOpen: discardDialog.opened || help.opened
                                         || commandPalette.opened || goToDialog.opened
@@ -78,6 +80,7 @@ ApplicationWindow {
         { title: qsTr("Run inspections"), action: "inspections" },
         { title: qsTr("Go to definition"), subtitle: "F12", action: "definition" },
         { title: qsTr("Find references"), subtitle: "Shift+F12", action: "references" },
+        { title: qsTr("Code completion"), subtitle: "Ctrl+Space", action: "completion" },
         { title: qsTr("Toggle comment"), subtitle: "Ctrl+/", action: "comment" },
         { title: qsTr("Duplicate line"), subtitle: "Ctrl+D", action: "duplicate" },
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
@@ -382,6 +385,38 @@ ApplicationWindow {
         lsp.findReferences(backend.filePath, editor.cursorPosition);
     }
 
+    function requestCompletion() {
+        if (!backend.hasFile)
+            return;
+        win.cursorPoint = editor.cursorViewPosition();
+        lsp.requestCompletion(backend.filePath, editor.cursorPosition);
+    }
+
+    function refreshCompletionFilter() {
+        const prefix = editor.currentWord().toLowerCase();
+        const filtered = win.completionAll.filter(function(item) {
+            return item.label.toLowerCase().indexOf(prefix) === 0;
+        });
+        completionList.model = filtered;
+        if (filtered.length > 0)
+            completionList.currentIndex = 0;
+        completionCard.visible = filtered.length > 0;
+        if (completionCard.visible)
+            completionCard.forceActiveFocus();
+    }
+
+    function acceptCompletion() {
+        const items = completionList.model;
+        const index = completionList.currentIndex;
+        completionCard.visible = false;
+        if (items && index >= 0 && index < items.length) {
+            const item = items[index];
+            editor.replaceCurrentWord(item.insertText && item.insertText.length > 0
+                                        ? item.insertText : item.label);
+        }
+        editor.forceActiveFocus();
+    }
+
     function refreshBreakpoints() {
         editor.breakpoints = backend.filePath.length > 0
                              ? debug.breakpointLines(backend.filePath) : [];
@@ -467,6 +502,8 @@ ApplicationWindow {
             win.goToDefinition();
         } else if (action === "references") {
             win.findReferences();
+        } else if (action === "completion") {
+            win.requestCompletion();
         } else if (action === "comment") {
             editor.toggleComment();
         } else if (action === "duplicate") {
@@ -546,6 +583,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+O"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.organizeCurrentImports() }
     Shortcut { sequence: "F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.goToDefinition() }
     Shortcut { sequence: "Shift+F12"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.findReferences() }
+    Shortcut { sequence: "Ctrl+Space"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.requestCompletion() }
 
     onClosing: (close) => {
         if (win.quitting)
@@ -907,8 +945,18 @@ ApplicationWindow {
                             objectName: "codeEditor"
                             anchors.fill: parent
                             readOnly: win.showWelcome
-                            onEdited: if (!win.loadingEditor) backend.setText(editor.text)
-                            onCursorPositionChanged: if (!win.loadingEditor) backend.setCursorPosition(editor.cursorPosition)
+                            onEdited: {
+                                if (!win.loadingEditor)
+                                    backend.setText(editor.text);
+                                if (completionCard.visible)
+                                    win.refreshCompletionFilter();
+                                signatureTimer.restart();
+                            }
+                            onCursorPositionChanged: {
+                                if (!win.loadingEditor)
+                                    backend.setCursorPosition(editor.cursorPosition);
+                                signatureTimer.restart();
+                            }
                             onContentXChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
                             onContentYChanged: if (!win.loadingEditor) backend.setScrollPosition(editor.contentX, editor.contentY)
                             onHoverMoved: (position, x, y) => {
@@ -1062,6 +1110,131 @@ ApplicationWindow {
                                 color: theme.foreground
                             }
                         }
+                        Rectangle {
+                            id: signatureCard
+                            objectName: "signatureCard"
+                            visible: lsp.signatureText.length > 0 && !win.showWelcome
+                            z: 45
+                            x: Math.max(8, Math.min(win.cursorPoint.x, parent.width - width - 8))
+                            y: win.cursorPoint.y - height - 10 < 8
+                               ? Math.min(win.cursorPoint.y + 24, parent.height - height - 8)
+                               : win.cursorPoint.y - height - 10
+                            width: Math.min(560, parent.width - 16)
+                            height: signatureLabel.implicitHeight + 16
+                            color: theme.background
+                            border.width: 1
+                            border.color: theme.colors.selection
+                            radius: Math.min(6, theme.radius)
+
+                            Label {
+                                id: signatureLabel
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                text: lsp.signatureText
+                                textFormat: Text.StyledText
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                color: theme.foreground
+                            }
+                        }
+
+                        Rectangle {
+                            id: completionCard
+                            objectName: "completionCard"
+                            visible: false
+                            z: 46
+                            x: Math.max(8, Math.min(win.cursorPoint.x, parent.width - width - 8))
+                            y: win.cursorPoint.y + 24 + height > parent.height - 8
+                               ? Math.max(8, win.cursorPoint.y - height - 6)
+                               : win.cursorPoint.y + 24
+                            width: 340
+                            height: Math.min(280, completionList.contentHeight + 8)
+                            color: theme.background
+                            border.width: 1
+                            border.color: theme.colors.selection
+                            radius: Math.min(6, theme.radius)
+                            focus: true
+                            Accessible.name: qsTr("Code completion")
+                            Accessible.role: Accessible.List
+
+                            Keys.onPressed: function(event) {
+                                if (event.key === Qt.Key_Escape) {
+                                    completionCard.visible = false;
+                                    editor.forceActiveFocus();
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Up) {
+                                    completionList.currentIndex =
+                                        Math.max(0, completionList.currentIndex - 1);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Down) {
+                                    completionList.currentIndex =
+                                        Math.min(completionList.count - 1,
+                                                 completionList.currentIndex + 1);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Return
+                                           || event.key === Qt.Key_Enter
+                                           || event.key === Qt.Key_Tab) {
+                                    win.acceptCompletion();
+                                    event.accepted = true;
+                                }
+                            }
+
+                            ListView {
+                                id: completionList
+                                objectName: "completionList"
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                clip: true
+                                spacing: 1
+                                focus: false
+
+                                delegate: Rectangle {
+                                    id: completionRow
+                                    required property int index
+                                    required property var modelData
+                                    property var entry: modelData
+
+                                    width: ListView.view.width
+                                    height: 26
+                                    radius: Math.min(3, theme.radius)
+                                    color: completionList.currentIndex === completionRow.index
+                                           ? theme.colors.selection : "transparent"
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            completionList.currentIndex = completionRow.index;
+                                            win.acceptCompletion();
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 10
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: completionRow.entry.label
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 12
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            text: completionRow.entry.detail
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 10
+                                            color: theme.colors.muted || theme.foreground
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         FindBar {
                             id: findBar
                             z: 60
@@ -1556,6 +1729,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Alt+O", action: qsTr("Organize imports") },
                     { keys: "F12", action: qsTr("Go to definition") },
                     { keys: "Shift+F12", action: qsTr("Find references") },
+                    { keys: "Ctrl+Space", action: qsTr("Code completion") },
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },
                     { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
@@ -1743,6 +1917,11 @@ ApplicationWindow {
             backend.reportMessage(qsTr("No definition found."), true);
         }
 
+        function onCompletionChanged() {
+            win.completionAll = lsp.completionItems;
+            win.refreshCompletionFilter();
+        }
+
         function onReferencesChanged() {
             if (lsp.references.length === 0 && win.bottomTab === 5 && win.problemsOpen)
                 backend.reportMessage(qsTr("No references found."), true);
@@ -1820,6 +1999,18 @@ ApplicationWindow {
             if (!backend.hasFile && backend.text.length === 0
                 && backend.modifiedCount === 0 && workspace.entryPath.length > 0)
                 backend.openPath(workspace.entryPath);
+        }
+    }
+
+    Timer {
+        id: signatureTimer
+        interval: 300
+        repeat: false
+        onTriggered: {
+            if (backend.hasFile && !win.dialogOpen && !win.showWelcome) {
+                win.cursorPoint = editor.cursorViewPosition();
+                lsp.requestSignatureHelp(backend.filePath, editor.cursorPosition);
+            }
         }
     }
 

@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build tarball and publish GitHub Release
+    runs-on: ubuntu-latest
+    # The app ships as an Arch package built against Arch's Qt, so it is
+    # released there too. Dependencies come from the package's PKGBUILD.
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git and the GitHub CLI for the checkout/release
+        run: pacman -Syu --noconfirm --needed git github-cli
+
+      - uses: actions/checkout@v4
+
+      - name: Install the package's dependencies
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/${{ github.event.repository.name }}/PKGBUILD" -o "$RUNNER_TEMP/PKGBUILD"
+          source "$RUNNER_TEMP/PKGBUILD"
+          deps=("${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}")
+          pacman -S --noconfirm --needed base-devel cmake dbus "${deps[@]%%[<>=]*}"
+
+      - name: Set up a user and a locale like a desktop's
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
+          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+          locale-gen
+
+      - name: Build, test, and package
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/release'
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(sed -n 's/^project(rostudio VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)"
+          tarball="$(ls build/release/rostudio-$version-linux-*.tar.gz)"
+          echo "Publishing RoStudio $version from $tarball"
+          gh release create "v$version" \
+            --title "RoStudio $version" \
+            --notes "Download the tarball below, extract it, and run ./install.sh (installs to ~/.local by default; set PREFIX to override). Requires Qt 6 and rolang on PATH." \
+            "$tarball"

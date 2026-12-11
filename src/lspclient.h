@@ -25,6 +25,9 @@ class LspClient : public QObject {
     Q_PROPERTY(QString hoverText READ hoverText NOTIFY hoverChanged)
     Q_PROPERTY(QVariantList references READ references NOTIFY referencesChanged)
     Q_PROPERTY(QVariantList documentSymbols READ documentSymbols NOTIFY symbolsChanged)
+    Q_PROPERTY(QVariantList completionItems READ completionItems NOTIFY completionChanged)
+    Q_PROPERTY(QString signatureText READ signatureText NOTIFY signatureChanged)
+    Q_PROPERTY(QString signatureLabel READ signatureLabel NOTIFY signatureChanged)
     Q_PROPERTY(int diagnosticCount READ diagnosticCount NOTIFY diagnosticsChanged)
     Q_PROPERTY(QAbstractItemModel *problems READ problems CONSTANT)
 
@@ -41,6 +44,9 @@ public:
     QString hoverText() const { return m_hoverText; }
     QVariantList references() const { return m_references; }
     QVariantList documentSymbols() const { return m_documentSymbols; }
+    QVariantList completionItems() const { return m_completionItems; }
+    QString signatureText() const { return m_signatureText; }
+    QString signatureLabel() const { return m_signatureLabel; }
     int diagnosticCount() const { return m_diagnostics.size(); }
     QAbstractItemModel *problems() const;
     QVector<LspDiagnostic> diagnosticsForPath(const QString &path) const;
@@ -54,6 +60,9 @@ public:
     Q_INVOKABLE void goToDefinition(const QString &path, int position);
     Q_INVOKABLE void findReferences(const QString &path, int position);
     Q_INVOKABLE void requestDocumentSymbols(const QString &path);
+    Q_INVOKABLE void requestCompletion(const QString &path, int position);
+    Q_INVOKABLE void requestSignatureHelp(const QString &path, int position);
+    Q_INVOKABLE void clearSignature();
     Q_INVOKABLE void clearHover();
     Q_INVOKABLE void revealProblem(int row);
 
@@ -64,6 +73,8 @@ signals:
     void symbolsChanged();
     void definitionFound(const QString &path, int line, int character);
     void definitionNotFound();
+    void completionChanged();
+    void signatureChanged();
     void diagnosticsChanged();
     void revealPosition(int position);
 
@@ -114,6 +125,11 @@ private:
     int m_definitionRequestId = -1;
     int m_referencesRequestId = -1;
     int m_symbolsRequestId = -1;
+    int m_completionRequestId = -1;
+    int m_signatureRequestId = -1;
+    QVariantList m_completionItems;
+    QString m_signatureText;
+    QString m_signatureLabel;
     QString m_symbolsPath;
     QVariantList m_references;
     QVariantList m_documentSymbols;

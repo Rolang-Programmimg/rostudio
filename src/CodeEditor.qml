@@ -145,6 +145,31 @@ Item {
         return editor.text.substring(start, end);
     }
 
+    function replaceCurrentWord(replacement) {
+        const isWord = (character) => /[A-Za-z0-9_]/.test(character);
+        let start = editor.cursorPosition;
+        if (start > 0 && (start >= editor.text.length || !isWord(editor.text.charAt(start))))
+            --start;
+        if (start < 0 || start >= editor.text.length || !isWord(editor.text.charAt(start)))
+            return 0;
+        let end = start;
+        while (start > 0 && isWord(editor.text.charAt(start - 1)))
+            --start;
+        while (end < editor.text.length && isWord(editor.text.charAt(end)))
+            ++end;
+        editor.remove(start, end);
+        editor.insert(start, replacement);
+        editor.cursorPosition = start + replacement.length;
+        editor.forceActiveFocus();
+        return 1;
+    }
+
+    function cursorViewPosition() {
+        const rect = editor.cursorRectangle;
+        return Qt.point(gutter.width + rect.x - scroll.contentX,
+                        rect.y - scroll.contentY);
+    }
+
     // Extracts the selected single-line expression into a `let` above the
     // current line and replaces the selection with the new name.
     function extractVariable(newName) {

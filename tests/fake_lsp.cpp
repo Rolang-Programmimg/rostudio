@@ -153,6 +153,28 @@ int main(int argc, char **argv) {
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},
                              {QStringLiteral("result"), QJsonArray{symbol}}});
+        } else if (method == QLatin1String("textDocument/completion")) {
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"),
+                              QJsonArray{QJsonObject{{QStringLiteral("label"), QStringLiteral("prt_")},
+                                                     {QStringLiteral("kind"), 3},
+                                                     {QStringLiteral("detail"), QStringLiteral("quickprt")}},
+                                         QJsonObject{{QStringLiteral("label"), QStringLiteral("let")},
+                                                     {QStringLiteral("kind"), 14},
+                                                     {QStringLiteral("detail"), QStringLiteral("keyword")}}}}});
+        } else if (method == QLatin1String("textDocument/signatureHelp")) {
+            const QJsonObject parameter{
+                {QStringLiteral("label"), QJsonArray{14, 18}}};
+            const QJsonObject signature{
+                {QStringLiteral("label"), QStringLiteral("build-> greet(name: str) -> string")},
+                {QStringLiteral("parameters"), QJsonArray{parameter}}};
+            send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), id},
+                             {QStringLiteral("result"),
+                              QJsonObject{{QStringLiteral("signatures"), QJsonArray{signature}},
+                                          {QStringLiteral("activeSignature"), 0},
+                                          {QStringLiteral("activeParameter"), 0}}}});
         } else if (method == QLatin1String("shutdown")) {
             send(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                              {QStringLiteral("id"), id},
