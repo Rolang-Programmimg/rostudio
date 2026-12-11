@@ -372,6 +372,12 @@ void DebugClient::refreshWatches() {
     }
 }
 
+void DebugClient::setVariable(const QString &name, const QString &value) {
+    if (!m_paused || name.trimmed().isEmpty() || value.trimmed().isEmpty())
+        return;
+    sendCommand(QStringLiteral("set ") + name.trimmed() + QStringLiteral(" = ") + value.trimmed());
+}
+
 void DebugClient::handleMessage(const QJsonObject &message) {
     const QString event = message.value(QStringLiteral("event")).toString();
     if (event == QLatin1String("stopped")) {
@@ -411,6 +417,10 @@ void DebugClient::handleMessage(const QJsonObject &message) {
             m_evalError = ok ? QString() : message.value(QStringLiteral("error")).toString();
             emit evalChanged();
         }
+    } else if (event == QLatin1String("setResult")) {
+        const bool ok = message.value(QStringLiteral("ok")).toBool();
+        emit setResultReceived(ok, message.value(QStringLiteral("name")).toString(),
+                               message.value(QStringLiteral("error")).toString());
     } else if (event == QLatin1String("stack")) {
         setStack(message.value(QStringLiteral("stack")).toArray());
     } else if (event == QLatin1String("variables")) {

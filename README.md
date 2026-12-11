@@ -142,6 +142,9 @@ app = "src/main.ro"
 - **Watches**: add expressions in the Debug panel; they are evaluated in the
   paused frame (`rolang debug` gained an `eval` command) and refresh on every
   pause. The **Evaluate** button runs a one-off expression.
+- **Edit variables while paused**: double-click a value in the Variables list
+  and type a new expression; the adapter evaluates it, type-checks it against
+  the variable's declared type, and refreshes the list.
 - Breakpoints in other files are passed to the debugger at launch and apply to
   the debugged program's module frames.
 - The debugger uses a small line protocol on `rolang debug`'s stderr/stdin so
@@ -406,8 +409,7 @@ still needs package/dependency management for `rolang.toml` projects. Step 7
 is complete.
 Step 6
 still needs a DAP adapter, log
-breakpoints, pause-while-running, exception breakpoints, and editing
-variables in place. Step 5 still needs
+breakpoints, pause-while-running, exception breakpoints, and a debug console. Step 5 still needs
 folding, indent guides, multi-cursor editing, breadcrumbs, a structure view, and
 a minimap. Step 4 still needs run configurations, interactive input,
 `rolang compile`, format-on-save, and clickable output paths. Step 3 is

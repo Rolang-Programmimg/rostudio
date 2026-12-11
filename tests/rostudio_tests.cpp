@@ -131,6 +131,7 @@ QString fakeDebugger(const QString &directory) {
           "      printf '@@RODEBUG {\\\"event\\\":\\\"stopped\\\",\\\"reason\\\":\\\"step\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4,\\\"stack\\\":[{\\\"name\\\":\\\"main\\\",\\\"file\\\":\\\"%s\\\",\\\"line\\\":4}],\\\"variables\\\":[{\\\"name\\\":\\\"x\\\",\\\"type\\\":\\\"i64\\\",\\\"value\\\":\\\"2\\\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    continue) echo 'finished'; exit 0;;\n"
           "    eval\\ *) printf '@@RODEBUG {\"event\":\"eval\",\"ok\":true,\"type\":\"i64\",\"value\":\"42\"}\\n' >&2;;\n"
+          "    set\\ *) printf '@@RODEBUG {\"event\":\"setResult\",\"ok\":true,\"name\":\"x\",\"value\":\"99\"}\\n' >&2; printf '@@RODEBUG {\"event\":\"variables\",\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"99\"}]}\\n' >&2;;\n"
           "    runTo\\ *) printf '@@RODEBUG {\"event\":\"stopped\",\"reason\":\"breakpoint\",\"file\":\"%s\",\"line\":9,\"stack\":[{\"name\":\"main\",\"file\":\"%s\",\"line\":9}],\"variables\":[{\"name\":\"x\",\"type\":\"i64\",\"value\":\"9\"}]}\\n' \"$2\" \"$2\" >&2;;\n"
           "    quit) exit 0;;\n"
           "  esac\n"
@@ -1596,6 +1597,10 @@ private slots:
         debug.runToCursor(file, 9);
         QTRY_VERIFY(debug.paused());
         QTRY_COMPARE(debug.currentLine(), 9);
+
+        debug.setVariable(QStringLiteral("x"), QStringLiteral("41 + 1"));
+        QTRY_COMPARE(debug.variables()->index(0, 0).data(DebugVariablesModel::ValueRole).toString(),
+                     QString("99"));
 
         debug.stepOver();
         QTRY_VERIFY(debug.paused());

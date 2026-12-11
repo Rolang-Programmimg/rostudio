@@ -99,8 +99,11 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   the Debug panel refreshes watch expressions on every pause.
 - Conditional breakpoints (expression evaluated in the paused frame at hit
   time; errors count as false) and run-to-cursor via a temporary breakpoint.
+- Variable editing: double-click a variable in the Debug panel; the adapter
+  evaluates the new expression, converts it to the declared type, assigns
+  (through shared cells for captures), and re-emits variables.
 - Still to add: log breakpoints, pause-while-running, exception breakpoints,
-  variable editing, and a debug console.
+  and a debug console.
 
 ## Step 7 — refactoring and tests (core done)
 

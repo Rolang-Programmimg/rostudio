@@ -9,6 +9,7 @@ Rectangle {
     id: root
     objectName: "debugPanel"
     implicitWidth: 300
+    property int editingVariable: -1
     color: Qt.lighter(theme.background, 1.02)
 
     Rectangle {
@@ -178,6 +179,8 @@ Rectangle {
             spacing: 1
 
             delegate: RowLayout {
+                id: variableRow
+                required property int index
                 required property string name
                 required property string type
                 required property string value
@@ -200,15 +203,54 @@ Rectangle {
                     font.pixelSize: 10
                     color: theme.accent
                 }
-                Label {
+                Item {
                     Layout.fillWidth: true
-                    text: value
-                    elide: Text.ElideRight
-                    font.pixelSize: 10
-                    font.family: "JetBrainsMono Nerd Font"
-                    color: theme.colors.muted || theme.foreground
+                    Layout.preferredHeight: 24
+
+                    Label {
+                        anchors.fill: parent
+                        text: value
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: 10
+                        font.family: "JetBrainsMono Nerd Font"
+                        color: theme.colors.muted || theme.foreground
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: debug.paused ? Qt.IBeamCursor : Qt.ArrowCursor
+                        enabled: debug.paused
+                        onDoubleClicked: root.editingVariable = variableRow.index
+                    }
+                    TextField {
+                        id: variableEditor
+                        anchors.fill: parent
+                        visible: root.editingVariable === variableRow.index
+                        font.pixelSize: 11
+                        font.family: "JetBrainsMono Nerd Font"
+                        Accessible.name: qsTr("New value")
+                        onVisibleChanged: {
+                            if (visible) {
+                                text = variableRow.value;
+                                forceActiveFocus();
+                                selectAll();
+                            }
+                        }
+                        onAccepted: {
+                            debug.setVariable(variableRow.name, text);
+                            root.editingVariable = -1;
+                        }
+                        Keys.onEscapePressed: root.editingVariable = -1
+                    }
                 }
             }
+        }
+
+        Label {
+            visible: debug.paused
+            text: qsTr("Double-click a value to edit it.")
+            font.pixelSize: 10
+            color: theme.colors.muted || theme.foreground
         }
 
         Label {

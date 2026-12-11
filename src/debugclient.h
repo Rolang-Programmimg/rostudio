@@ -77,6 +77,7 @@ public:
     Q_INVOKABLE void addWatch(const QString &expression);
     Q_INVOKABLE void removeWatch(int index);
     Q_INVOKABLE void evaluate(const QString &expression);
+    Q_INVOKABLE void setVariable(const QString &name, const QString &value);
 
 signals:
     void activeChanged();
@@ -88,6 +89,7 @@ signals:
     void breakpointsChanged();
     void watchesChanged();
     void evalChanged();
+    void setResultReceived(bool ok, const QString &name, const QString &error);
 
 private:
     void setStatus(const QString &status);

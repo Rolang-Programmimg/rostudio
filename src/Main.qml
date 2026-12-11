@@ -2428,6 +2428,11 @@ ApplicationWindow {
         function onBreakpointsChanged() {
             win.refreshBreakpoints();
         }
+
+        function onSetResultReceived(ok, name, error) {
+            if (!ok)
+                backend.reportMessage(qsTr("Could not set %1: %2").arg(name).arg(error), true);
+        }
     }
 
     Connections {
