@@ -2570,6 +2570,39 @@ private slots:
         editor->setProperty("text", QString("stack->main() {\n}}\n"));
         editor->setProperty("cursorPosition", backend.text().length());
 
+        // Multi-cursor: next-occurrence selection, batched typing and
+        // deletion at every cursor, above/below cursors, Escape clears.
+        editor->forceActiveFocus();
+        editor->setProperty("text", QString("let a := 1;\nlet a := 2;\nlet a := 3;\n"));
+        editor->setProperty("cursorPosition",
+                            editor->property("text").toString().indexOf("a :=") + 1);
+        QQmlExpression nextOccurrence(engine.rootContext(), codeEditor, "addNextOccurrence()");
+        nextOccurrence.evaluate();
+        QTRY_COMPARE(codeEditor->property("multiCursorCount").toInt(), 1);
+        QTest::keyClick(window, 'x');
+        QCOMPARE(backend.text(), QString("let x := 1;\nlet x := 2;\nlet a := 3;\n"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(backend.text(), QString("let  := 1;\nlet  := 2;\nlet a := 3;\n"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(codeEditor->property("multiCursorCount").toInt(), 0);
+
+        editor->setProperty("text", QString("let a := 1;\nlet a := 2;\nlet a := 3;\n"));
+        editor->setProperty("cursorPosition",
+                            editor->property("text").toString().indexOf("a :=") + 1);
+        QQmlExpression addBelow(engine.rootContext(), codeEditor, "addCursorBelow()");
+        addBelow.evaluate();
+        addBelow.evaluate();
+        QTRY_COMPARE(codeEditor->property("multiCursorCount").toInt(), 2);
+        QTest::keyClick(window, 'x');
+        QCOMPARE(backend.text(), QString("let ax := 1;\nlet ax := 2;\nlet ax := 3;\n"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(backend.text(), QString("let a := 1;\nlet a := 2;\nlet a := 3;\n"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(codeEditor->property("multiCursorCount").toInt(), 0);
+
+        editor->setProperty("text", QString("stack->main() {\n}}\n"));
+        editor->setProperty("cursorPosition", backend.text().length());
+
         // Saving an untitled file goes through the chooser, then writes once
         // the asynchronous answer arrives.
         QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);

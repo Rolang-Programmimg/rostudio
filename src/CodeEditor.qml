@@ -30,6 +30,13 @@ Item {
     readonly property var collapsedRegions: root.foldRegions.filter(function(region) {
         return root.collapsedFolds[region.key] === true;
     })
+    /* Multi-cursor: the primary cursor/selection lives in the TextEdit
+     * itself; extra cursors are view state ({anchor, focus} offsets)
+     * rendered as overlay carets. Edits while extras exist are applied
+     * as one batch across every cursor (see applyMultiEdits). */
+    property var extraCursors: []
+    readonly property int multiCursorCount: root.extraCursors.length
+    property bool applyingMultiEdit: false
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
     readonly property string lineNumberText: {
@@ -914,6 +921,205 @@ Item {
     function unfoldAll() {
         root.collapsedFolds = {};
     }
+    /* ---- multi-cursor ---- */
+
+    function clearMultiCursors() {
+        if (root.extraCursors.length > 0)
+            root.extraCursors = [];
+    }
+
+    function multiCursorList() {
+        const list = [{ anchor: editor.selectionStart, focus: editor.cursorPosition }];
+        for (let i = 0; i < root.extraCursors.length; ++i)
+            list.push({ anchor: root.extraCursors[i].anchor, focus: root.extraCursors[i].focus });
+        return list;
+    }
+
+    function addExtraCursor(pos) {
+        if (editor.readOnly || pos < 0)
+            return;
+        const cursors = root.multiCursorList();
+        for (let i = 0; i < cursors.length; ++i) {
+            if (cursors[i].focus === pos)
+                return;
+        }
+        root.extraCursors = root.extraCursors.concat([{ anchor: pos, focus: pos }]);
+    }
+
+    function addCursorByLine(delta) {
+        if (editor.readOnly)
+            return;
+        const cursors = root.multiCursorList();
+        let base = cursors[0];
+        for (let i = 1; i < cursors.length; ++i) {
+            if (delta > 0 ? cursors[i].focus > base.focus : cursors[i].focus < base.focus)
+                base = cursors[i];
+        }
+        const targetLine = root.lineAt(base.focus) + delta;
+        if (targetLine < 1 || targetLine > editor.lineCount)
+            return;
+        const column = root.columnAt(base.focus) - 1;
+        const lineStart = root.positionForLine(targetLine);
+        let lineEnd = editor.text.indexOf("\n", lineStart);
+        if (lineEnd < 0)
+            lineEnd = editor.text.length;
+        root.addExtraCursor(Math.min(lineStart + column, lineEnd));
+    }
+
+    function addCursorAbove() {
+        root.addCursorByLine(-1);
+    }
+
+    function addCursorBelow() {
+        root.addCursorByLine(1);
+    }
+
+    function addNextOccurrence() {
+        if (editor.readOnly)
+            return;
+        const text = editor.text;
+        let wordStart = editor.selectionStart;
+        let wordEnd = editor.selectionEnd;
+        if (wordStart === wordEnd) {
+            const pos = editor.cursorPosition;
+            let s = pos;
+            let e = pos;
+            while (s > 0 && /[A-Za-z0-9_]/.test(text.charAt(s - 1)))
+                --s;
+            while (e < text.length && /[A-Za-z0-9_]/.test(text.charAt(e)))
+                ++e;
+            if (e <= s)
+                return;
+            editor.select(s, e);
+            wordStart = s;
+            wordEnd = e;
+        }
+        const word = text.substring(wordStart, wordEnd);
+        if (!word || /[^A-Za-z0-9_]/.test(word))
+            return;
+        const occupied = new Set();
+        const cursors = root.multiCursorList();
+        for (let i = 0; i < cursors.length; ++i)
+            occupied.add(Math.min(cursors[i].anchor, cursors[i].focus));
+        occupied.add(wordStart);
+        function boundedAt(idx) {
+            const before = idx > 0 ? text.charAt(idx - 1) : "";
+            const after = text.charAt(idx + word.length);
+            return !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after)
+                   && text.substring(idx, idx + word.length) === word;
+        }
+        let idx = text.indexOf(word, wordEnd);
+        while (idx >= 0 && (occupied.has(idx) || !boundedAt(idx)))
+            idx = text.indexOf(word, idx + 1);
+        if (idx < 0) {
+            idx = text.indexOf(word, 0);
+            while (idx >= 0 && idx < wordStart
+                   && (occupied.has(idx) || !boundedAt(idx)))
+                idx = text.indexOf(word, idx + 1);
+            if (idx < 0 || idx >= wordStart)
+                return;
+        }
+        root.extraCursors = root.extraCursors.concat(
+            [{ anchor: idx, focus: idx + word.length }]);
+    }
+
+    /* Applies edits ([{start, end, text}] in pre-edit coordinates) from
+     * last to first, then remaps every cursor endpoint through them. */
+    function applyMultiEdits(edits) {
+        const cursors = root.multiCursorList();
+        function remap(pos) {
+            let delta = 0;
+            for (let i = 0; i < edits.length; ++i) {
+                const e = edits[i];
+                if (pos >= e.end)
+                    delta += e.text.length - (e.end - e.start);
+                else if (pos >= e.start)
+                    delta += (e.start - pos) + e.text.length;
+            }
+            return pos + delta;
+        }
+        const primaryNew = { anchor: remap(cursors[0].anchor), focus: remap(cursors[0].focus) };
+        const extrasNew = [];
+        for (let i = 1; i < cursors.length; ++i) {
+            extrasNew.push({ anchor: remap(cursors[i].anchor),
+                             focus: remap(cursors[i].focus) });
+        }
+        const sorted = edits.slice().sort(function(a, b) { return b.start - a.start; });
+        root.applyingMultiEdit = true;
+        for (let i = 0; i < sorted.length; ++i) {
+            const e = sorted[i];
+            if (e.end > e.start)
+                editor.remove(e.start, e.end);
+            if (e.text.length > 0)
+                editor.insert(e.start, e.text);
+        }
+        root.applyingMultiEdit = false;
+        editor.select(primaryNew.anchor, primaryNew.focus);
+        editor.cursorPosition = primaryNew.focus;
+        root.extraCursors = extrasNew;
+    }
+
+    function typeAtCursors(text) {
+        const cursors = root.multiCursorList();
+        const edits = [];
+        for (let i = 0; i < cursors.length; ++i) {
+            const c = cursors[i];
+            edits.push({ start: Math.min(c.anchor, c.focus),
+                         end: Math.max(c.anchor, c.focus), text: text });
+        }
+        root.applyMultiEdits(edits);
+    }
+
+    function backspaceAtCursors() {
+        const cursors = root.multiCursorList();
+        const edits = [];
+        for (let i = 0; i < cursors.length; ++i) {
+            const c = cursors[i];
+            if (c.anchor !== c.focus) {
+                edits.push({ start: Math.min(c.anchor, c.focus),
+                             end: Math.max(c.anchor, c.focus), text: "" });
+            } else if (c.focus > 0) {
+                edits.push({ start: c.focus - 1, end: c.focus, text: "" });
+            }
+        }
+        if (edits.length > 0)
+            root.applyMultiEdits(edits);
+    }
+
+    function deleteAtCursors() {
+        const cursors = root.multiCursorList();
+        const edits = [];
+        for (let i = 0; i < cursors.length; ++i) {
+            const c = cursors[i];
+            if (c.anchor !== c.focus) {
+                edits.push({ start: Math.min(c.anchor, c.focus),
+                             end: Math.max(c.anchor, c.focus), text: "" });
+            } else if (c.focus < editor.text.length) {
+                edits.push({ start: c.focus, end: c.focus + 1, text: "" });
+            }
+        }
+        if (edits.length > 0)
+            root.applyMultiEdits(edits);
+    }
+
+    function returnAtCursors() {
+        const cursors = root.multiCursorList();
+        const edits = [];
+        for (let i = 0; i < cursors.length; ++i) {
+            const c = cursors[i];
+            const focus = c.focus;
+            let ls = editor.text.lastIndexOf("\n", Math.max(0, focus - 1)) + 1;
+            let le = ls;
+            while (le < focus && (editor.text.charAt(le) === " "
+                                  || editor.text.charAt(le) === "\t"))
+                ++le;
+            edits.push({ start: Math.min(c.anchor, c.focus),
+                         end: Math.max(c.anchor, c.focus),
+                         text: "\n" + editor.text.substring(ls, le) });
+        }
+        root.applyMultiEdits(edits);
+    }
+
 
     Rectangle {
         anchors.fill: parent
@@ -1169,6 +1375,8 @@ Item {
                 root.edited();
                 root.updateBracketMatches();
                 root.refreshFolds();
+                if (!root.applyingMultiEdit)
+                    root.clearMultiCursors();
                 indentGuides.requestPaint();
                 minimapCanvas.requestPaint();
             }
@@ -1179,6 +1387,63 @@ Item {
             onActiveFocusChanged: if (activeFocus) root.ensureCursorVisible()
 
             Keys.onPressed: (event) => {
+                if (event.key === Qt.Key_Escape && root.extraCursors.length > 0) {
+                    root.clearMultiCursors();
+                    event.accepted = true;
+                    return;
+                }
+                if ((event.modifiers & (Qt.ControlModifier | Qt.AltModifier))
+                        === (Qt.ControlModifier | Qt.AltModifier)) {
+                    if (event.key === Qt.Key_Up) {
+                        root.addCursorByLine(-1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_Down) {
+                        root.addCursorByLine(1);
+                        event.accepted = true;
+                        return;
+                    }
+                }
+                if (root.extraCursors.length > 0 && !editor.readOnly) {
+                    const mods = event.modifiers;
+                    if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
+                        || event.key === Qt.Key_Up || event.key === Qt.Key_Down
+                        || event.key === Qt.Key_Home || event.key === Qt.Key_End
+                        || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+                        root.clearMultiCursors();
+                    } else if (event.key === Qt.Key_Backspace) {
+                        root.backspaceAtCursors();
+                        event.accepted = true;
+                        return;
+                    } else if (event.key === Qt.Key_Delete) {
+                        root.deleteAtCursors();
+                        event.accepted = true;
+                        return;
+                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                        root.returnAtCursors();
+                        event.accepted = true;
+                        return;
+                    } else if (event.key === Qt.Key_Tab && !(mods & Qt.ControlModifier)) {
+                        const cursors = root.multiCursorList();
+                        let anySelection = false;
+                        for (let i = 0; i < cursors.length; ++i) {
+                            if (cursors[i].anchor !== cursors[i].focus)
+                                anySelection = true;
+                        }
+                        if (!anySelection) {
+                            root.typeAtCursors("    ");
+                            event.accepted = true;
+                            return;
+                        }
+                        root.clearMultiCursors();
+                    } else if (!(mods & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+                               && event.text.length === 1) {
+                        root.typeAtCursors(event.text);
+                        event.accepted = true;
+                        return;
+                    }
+                }
                 if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Slash) {
                     root.toggleComment();
                     event.accepted = true;
@@ -1189,12 +1454,12 @@ Item {
                     event.accepted = true;
                     return;
                 }
-                if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_Up) {
+                if ((event.modifiers & Qt.AltModifier) && !(event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Up) {
                     root.moveLine(-1);
                     event.accepted = true;
                     return;
                 }
-                if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_Down) {
+                if ((event.modifiers & Qt.AltModifier) && !(event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Down) {
                     root.moveLine(1);
                     event.accepted = true;
                     return;
@@ -1224,6 +1489,59 @@ Item {
                            && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
                     if (root.newlineWithIndent())
                         event.accepted = true;
+                }
+            }
+        }
+
+        Repeater {
+            model: root.extraCursors
+
+            delegate: Item {
+                required property var modelData
+                property var cur: modelData
+                readonly property rect caretRect: editor.positionToRectangle(cur.focus)
+                readonly property rect selStartRect: editor.positionToRectangle(Math.min(cur.anchor, cur.focus))
+                readonly property rect selEndRect: editor.positionToRectangle(Math.max(cur.anchor, cur.focus))
+
+                Rectangle {
+                    visible: cur.anchor !== cur.focus
+                    x: selStartRect.y === selEndRect.y ? selStartRect.x : 0
+                    y: selStartRect.y
+                    width: selStartRect.y === selEndRect.y
+                             ? Math.max(1, selEndRect.x + selEndRect.width - selStartRect.x)
+                             : editor.width
+                    height: selEndRect.y + selEndRect.height - selStartRect.y
+                    color: theme.accent
+                    opacity: 0.28
+                }
+
+                Rectangle {
+                    x: caretRect.x - 1
+                    y: caretRect.y
+                    width: 2
+                    height: caretRect.height
+                    color: theme.accent
+                    visible: editor.activeFocus
+                }
+            }
+        }
+
+        MouseArea {
+            id: multiClickArea
+            x: editor.x
+            y: editor.y
+            width: editor.width
+            height: editor.height
+            cursorShape: Qt.IBeamCursor
+            onPressed: function(mouse) {
+                if (mouse.modifiers & Qt.AltModifier) {
+                    const pos = editor.positionAt(mouse.x, mouse.y);
+                    if (pos >= 0)
+                        root.addExtraCursor(pos);
+                    mouse.accepted = true;
+                } else {
+                    root.clearMultiCursors();
+                    mouse.accepted = false;
                 }
             }
         }

@@ -63,6 +63,10 @@ ApplicationWindow {
         { title: qsTr("Unfold"), subtitle: "Ctrl+Shift+]", action: "unfold" },
         { title: qsTr("Fold all"), subtitle: "", action: "foldAll" },
         { title: qsTr("Unfold all"), subtitle: "", action: "unfoldAll" },
+        { title: qsTr("Add cursor below"), subtitle: "Ctrl+Alt+Down", action: "addCursorBelow" },
+        { title: qsTr("Add cursor above"), subtitle: "Ctrl+Alt+Up", action: "addCursorAbove" },
+        { title: qsTr("Add next occurrence"), subtitle: "", action: "addNextOccurrence" },
+        { title: qsTr("Clear extra cursors"), subtitle: "Esc", action: "clearCursors" },
         { title: qsTr("Run"), subtitle: "F5", action: "run" },
         { title: qsTr("Debug"), subtitle: "Shift+F9", action: "debug" },
         { title: qsTr("Continue"), subtitle: "F5", action: "continue" },
@@ -648,6 +652,14 @@ ApplicationWindow {
             editor.foldAll();
         } else if (action === "unfoldAll") {
             editor.unfoldAll();
+        } else if (action === "addCursorBelow") {
+            editor.addCursorBelow();
+        } else if (action === "addCursorAbove") {
+            editor.addCursorAbove();
+        } else if (action === "addNextOccurrence") {
+            editor.addNextOccurrence();
+        } else if (action === "clearCursors") {
+            editor.clearMultiCursors();
         } else if (action === "moveTabLeft") {
             win.moveCurrentTab(-1);
         } else if (action === "moveTabRight") {
@@ -2415,6 +2427,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Shift+Tab", action: qsTr("Previous tab") },
                     { keys: "Ctrl+Alt+Left/Right", action: qsTr("Move tab left/right") },
                     { keys: "Ctrl+Shift+[ / ]", action: qsTr("Fold / unfold at cursor") },
+                    { keys: "Ctrl+Alt+Up/Down", action: qsTr("Add cursor above/below") },
                     { keys: "Ctrl+Q", action: qsTr("Quit") },
                     { keys: "Tab", action: qsTr("Indent four spaces") },
                     { keys: "Shift+Tab", action: qsTr("Outdent") },

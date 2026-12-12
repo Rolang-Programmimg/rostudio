@@ -101,8 +101,13 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Code folding for brace blocks (gutter chevrons, Ctrl+Shift+[ / ],
   fold/unfold all from the palette); the document text is untouched and
   the cursor is kept out of collapsed regions.
-- Still to add: multi-cursor editing, breadcrumbs, structure view, and a
-  settings/keymap layer.
+- Multi-cursor editing: Ctrl+Alt+Up/Down adds a cursor above/below,
+  Alt+click adds one at the click, and the palette adds the next
+  occurrence of the word/selection. Typing, Backspace/Delete, Return, and
+  Tab apply at every cursor; navigation keys and Escape drop the extra
+  cursors. (Auto-pair insertion and clipboard paste act on the primary
+  cursor only while multi-cursor is active.)
+- Still to add: breadcrumbs, structure view, and a settings/keymap layer.
 
 ## Step 6 — debugger (core done)
 

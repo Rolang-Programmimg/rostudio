@@ -275,6 +275,11 @@ app = "src/main.ro"
 - **Code folding** for brace blocks: gutter chevrons or `Ctrl+Shift+[`
   folds at the cursor (`Ctrl+Shift+]` unfolds; fold/unfold all live in the
   command palette).
+- **Multi-cursor editing**: `Ctrl+Alt+Up`/`Down` adds a cursor above or
+  below, Alt+click adds one at the click, and the command palette adds
+  the next occurrence of the current word/selection. Typing, Backspace,
+  Delete, Return, and Tab apply at every cursor; arrow keys or Escape
+  drop the extra cursors.
 - RoLang syntax highlighting: imports, keywords, types, function and class
   names, strings and chars, numbers, comments, operators, and `{format}`
   placeholders.
@@ -350,6 +355,8 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
 | `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | Move tab left / right |
 | `Ctrl+Shift+[` / `Ctrl+Shift+]` | Fold / unfold at cursor |
+| `Ctrl+Alt+Up` / `Ctrl+Alt+Down` | Add cursor above / below |
+| `Alt+click` | Add a cursor at the click |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+P` | Quick open |
 | `Ctrl+F` / `Ctrl+H` | Find / replace |
