@@ -291,7 +291,7 @@ void RoHighlighter::highlightBlock(const QString &text) {
     }
 
     static const QRegularExpression classDefinition(
-        R"(\b(?:build=class->|class|enum|interface)\s+([A-Za-z_][A-Za-z0-9_]*))");
+        R"(\b(?:build->class|class|enum|interface)\s+([A-Za-z_][A-Za-z0-9_]*))");
     for (auto it = classDefinition.globalMatch(text); it.hasNext();) {
         const auto match = it.next();
         setFormat(match.capturedStart(1), match.capturedLength(1), m_formats.className);
