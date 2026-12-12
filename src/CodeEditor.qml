@@ -284,7 +284,7 @@ Item {
 
         const keywords = ["let", "mut", "return", "if", "else", "while", "for", "in",
                           "break", "continue", "defer", "pub", "class", "enum",
-                          "interface", "roply", "consultate", "super", "true", "false",
+                          "interface", "consultate", "super", "true", "false",
                           "build", "stack", "flipper"];
         const types = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize",
                        "usize", "int", "f32", "f64", "float", "bool", "string", "str",

@@ -29,7 +29,7 @@ QColor themeColor(Theme *theme, const QString &key) {
 
 const QSet<QString> &keywords() {
     static const QSet<QString> words{
-        "let",   "mut",     "build",   "stack",      "class",  "roply",  "pub",
+        "let",   "mut",     "build",   "stack",      "class",  "pub",
         "enum",  "interface", "consultate", "super",   "return", "if",     "else",
         "while", "for",     "in",      "break",      "continue", "defer", "true",
         "false", "self",    "match",   "where",   "const",   "go",
@@ -291,7 +291,7 @@ void RoHighlighter::highlightBlock(const QString &text) {
     }
 
     static const QRegularExpression classDefinition(
-        R"(\b(?:class|roply|enum|interface)\s+([A-Za-z_][A-Za-z0-9_]*))");
+        R"(\b(?:build=class->|class|enum|interface)\s+([A-Za-z_][A-Za-z0-9_]*))");
     for (auto it = classDefinition.globalMatch(text); it.hasNext();) {
         const auto match = it.next();
         setFormat(match.capturedStart(1), match.capturedLength(1), m_formats.className);

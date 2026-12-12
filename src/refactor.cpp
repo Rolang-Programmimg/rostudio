@@ -26,7 +26,7 @@ bool isKeyword(const QString &word) {
         QStringLiteral("for"),   QStringLiteral("in"),          QStringLiteral("break"),
         QStringLiteral("continue"), QStringLiteral("defer"),    QStringLiteral("pub"),
         QStringLiteral("class"), QStringLiteral("enum"),        QStringLiteral("interface"),
-        QStringLiteral("roply"), QStringLiteral("consultate"),  QStringLiteral("super"),
+        QStringLiteral("consultate"),  QStringLiteral("super"),
         QStringLiteral("true"),  QStringLiteral("false"),
     };
     return keywords.contains(word);
