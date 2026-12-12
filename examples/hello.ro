@@ -2,7 +2,7 @@
 rolang::import::<quickprt>
 
 stack->main() {
-    let name := "world";     // Go-style :=, type inferred, mutable
+    let name := "world";     // Go-style := , type inferred, mutable
     let mut count: i64 = 0;  // Rust-style let mut with a type
     count += 2;              // C-style compound assignment
 
