@@ -1457,11 +1457,15 @@ private slots:
             "stop_wifi_hotspot();\n"
             "name_and_start_blues(\"My Blues\").create_password(\"1234\");\n"
             "set_bluetooth_discoverable(true);\n"
-            "bluetooth_name();\n");
+            "bluetooth_name();\n"
+            "regex_match(\"abc123\", \"[0-9]+\");\n"
+            "compressed(\"hello hello hello\");\n"
+            "http_get(\"https://example.com/\");\n"
+            "make_uuid();\n");
         radio.setPlainText(radioText);
         RoHighlighter radioHighlighter(&radio, &theme);
         radioHighlighter.rehighlight();
-        for (int line = 0; line < 6; ++line)
+        for (int line = 0; line < 10; ++line)
             QCOMPARE(colorAt(radio.findBlockByNumber(line), 0), builtinColor.name());
         const int passwordAt = radioText.indexOf(QStringLiteral("create_password"));
         const int passwordLine = radioText.left(passwordAt).count(QLatin1Char('\n'));

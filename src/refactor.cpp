@@ -626,6 +626,12 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
                                    QStringLiteral("create_password")}},
         {QStringLiteral("socket"), {QStringLiteral("set_client"), QStringLiteral("set_server"),
                                     QStringLiteral("hostname")}},
+        {QStringLiteral("regex"), {QStringLiteral("regex_match"), QStringLiteral("regex_find"),
+                                   QStringLiteral("regex_groups")}},
+        {QStringLiteral("compress"), {QStringLiteral("compressed"), QStringLiteral("decompressed")}},
+        {QStringLiteral("http"), {QStringLiteral("http_get"), QStringLiteral("http_post"),
+                                  QStringLiteral("http_status")}},
+        {QStringLiteral("uuid"), {QStringLiteral("make_uuid")}},
     };
 
     for (const QString &file : files) {
