@@ -33,6 +33,9 @@ const QSet<QString> &keywords() {
         "enum",  "interface", "consultate", "super",   "return", "if",     "else",
         "while", "for",     "in",      "break",      "continue", "defer", "true",
         "false", "self",    "match",   "where",
+        // socket / concurrency / ai / CLI+GUI statement words
+        "probe", "spawn", "ask", "connect", "accept", "receive", "send",
+        "close", "udp", "cli", "window", "command", "embed", "similarity",
         // esp32/arduino/raspberrypi mods: device statement words
         "pin", "led", "serial", "i2c", "spi", "gpio", "pwm", "adc", "dac",
         "uart", "wifi", "bluetooth",
@@ -65,7 +68,8 @@ const QSet<QString> &builtins() {
         "create_file", "open_file", "write_file_newline", "close_file", "read_text",
         "list_files", "file_size", "current_folder", "change_folder", "make_folder",
         "remove_folder", "copy_file", "move_file", "rename_file", "delete_file",
-        "hostname", "set_client", "set_server",
+        "hostname", "set_client", "set_server", "ok", "ex_cmd_",
+        "open_database", "close_database", "start_coding", "end_code",
     };
     return names;
 }
@@ -266,7 +270,8 @@ void RoHighlighter::highlightBlock(const QString &text) {
             setFormat(match.capturedStart(), match.capturedLength(), m_formats.type);
         else if (builtins().contains(word))
             setFormat(match.capturedStart(), match.capturedLength(), m_formats.builtin);
-        else if (word.startsWith(QLatin1String("eprt_")))
+        else if (word.startsWith(QLatin1String("eprt_"))
+                 || (word.size() > 4 && word.startsWith(QLatin1String("err_"))))
             setFormat(match.capturedStart(), match.capturedLength(), m_formats.errorBuiltin);
     }
 
