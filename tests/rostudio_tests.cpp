@@ -2537,6 +2537,39 @@ private slots:
         editor->setProperty("cursorPosition", backend.text().length());
         QTRY_COMPARE(position->property("text").toString(), QString("Ln 3, Col 1"));
 
+        // Folding collapses brace blocks to their first line, moves a
+        // cursor inside the block out to the fold line, and unfolds.
+        auto *codeEditor = item(window->contentItem(), "codeEditor");
+        QVERIFY(codeEditor);
+        editor->setProperty("text", QString("build-> f() -> i64 {\n    let x := 1;\n    if x > 0 {\n        x = x + 1;\n    }\n    return x;\n}}\n"));
+        QCOMPARE(backend.text(), editor->property("text").toString());
+        QCOMPARE(codeEditor->property("foldRegions").value<QVariantList>().size(), 2);
+        editor->setProperty("cursorPosition",
+                            editor->property("text").toString().indexOf("x = x + 1"));
+        QQmlExpression foldExpr(engine.rootContext(), codeEditor, "foldAtCursor()");
+        foldExpr.evaluate();
+        QTRY_COMPARE(codeEditor->property("collapsedFoldCount").toInt(), 1);
+        QCOMPARE(codeEditor->property("cursorLine").toInt(), 3);
+        auto *foldCover = item(window->contentItem(), "foldCover");
+        QVERIFY(foldCover);
+        QVERIFY(foldCover->property("visible").toBool());
+        QVERIFY(item(window->contentItem(), "foldToggle"));
+
+        QQmlExpression unfoldExpr(engine.rootContext(), codeEditor, "unfoldAtCursor()");
+        unfoldExpr.evaluate();
+        QTRY_COMPARE(codeEditor->property("collapsedFoldCount").toInt(), 0);
+        QVERIFY(!item(window->contentItem(), "foldCover"));
+
+        QQmlExpression foldAllExpr(engine.rootContext(), codeEditor, "foldAll()");
+        foldAllExpr.evaluate();
+        QTRY_COMPARE(codeEditor->property("collapsedFoldCount").toInt(), 2);
+        QQmlExpression unfoldAllExpr(engine.rootContext(), codeEditor, "unfoldAll()");
+        unfoldAllExpr.evaluate();
+        QTRY_COMPARE(codeEditor->property("collapsedFoldCount").toInt(), 0);
+
+        editor->setProperty("text", QString("stack->main() {\n}}\n"));
+        editor->setProperty("cursorPosition", backend.text().length());
+
         // Saving an untitled file goes through the chooser, then writes once
         // the asynchronous answer arrives.
         QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);

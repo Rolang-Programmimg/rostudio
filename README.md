@@ -272,6 +272,9 @@ app = "src/main.ro"
 - A **minimap** on the right edge (line-length bars, viewport indicator,
   click/drag to scroll) and **indent guides** aligning nested blocks; both
   toggle from the command palette and persist.
+- **Code folding** for brace blocks: gutter chevrons or `Ctrl+Shift+[`
+  folds at the cursor (`Ctrl+Shift+]` unfolds; fold/unfold all live in the
+  command palette).
 - RoLang syntax highlighting: imports, keywords, types, function and class
   names, strings and chars, numbers, comments, operators, and `{format}`
   placeholders.
@@ -346,6 +349,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+W` | Close tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
 | `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | Move tab left / right |
+| `Ctrl+Shift+[` / `Ctrl+Shift+]` | Fold / unfold at cursor |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+P` | Quick open |
 | `Ctrl+F` / `Ctrl+H` | Find / replace |

@@ -24,6 +24,12 @@ Item {
     property bool showMinimap: true
     property bool showIndentGuides: true
     property var breakpointConditions: []
+    property var foldRegions: []
+    property var collapsedFolds: ({})
+    readonly property int collapsedFoldCount: Object.keys(root.collapsedFolds).length
+    readonly property var collapsedRegions: root.foldRegions.filter(function(region) {
+        return root.collapsedFolds[region.key] === true;
+    })
     readonly property int cursorLine: root.lineAt(editor.cursorPosition)
     readonly property int cursorColumn: root.columnAt(editor.cursorPosition)
     readonly property string lineNumberText: {
@@ -715,6 +721,200 @@ Item {
         root.bracketPositions = match >= 0 ? [index, match] : [];
     }
 
+    /* Code folding: brace-block regions computed from the text. The
+     * document itself is never altered; collapsed lines are hidden
+     * behind opaque covers in the view. Region identity is its start
+     * line plus that line's trimmed text, so folds survive edits
+     * elsewhere in the file. */
+    function refreshFolds() {
+        const content = editor.text;
+        if (content.length > 200000) {
+            root.foldRegions = [];
+            root.collapsedFolds = {};
+            return;
+        }
+        const lineStarts = [0];
+        for (let i = 0; i < content.length; ++i) {
+            if (content.charAt(i) === "\n")
+                lineStarts.push(i + 1);
+        }
+        function lineOf(offset) {
+            let lo = 0;
+            let hi = lineStarts.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi + 1) >> 1;
+                if (lineStarts[mid] <= offset)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            return lo + 1;
+        }
+        const stack = [];
+        const found = [];
+        const n = content.length;
+        let i = 0;
+        while (i < n) {
+            const c = content.charAt(i);
+            if (c === "/" && content.charAt(i + 1) === "/") {
+                const nl = content.indexOf("\n", i);
+                i = nl < 0 ? n : nl;
+                continue;
+            }
+            if (c === "/" && content.charAt(i + 1) === "*") {
+                const en = content.indexOf("*/", i + 2);
+                i = en < 0 ? n : en + 2;
+                continue;
+            }
+            if (c === '"' || c === "'") {
+                const quote = c;
+                ++i;
+                while (i < n) {
+                    const d = content.charAt(i);
+                    if (d === "\\") {
+                        i += 2;
+                        continue;
+                    }
+                    ++i;
+                    if (d === quote || d === "\n")
+                        break;
+                }
+                continue;
+            }
+            if (c === "{") {
+                stack.push(i);
+            } else if (c === "}" && stack.length > 0) {
+                const open = stack.pop();
+                const startLine = lineOf(open);
+                const endLine = lineOf(i);
+                if (endLine > startLine)
+                    found.push({ startLine: startLine, endLine: endLine, startOffset: open });
+            }
+            ++i;
+        }
+        found.sort(function(a, b) {
+            return a.startLine - b.startLine || b.endLine - a.endLine;
+        });
+        const regions = [];
+        for (let k = 0; k < found.length; ++k) {
+            const region = found[k];
+            if (regions.length > 0 && regions[regions.length - 1].startLine === region.startLine)
+                continue;
+            const ls = lineStarts[region.startLine - 1];
+            let le = content.indexOf("\n", ls);
+            if (le < 0)
+                le = n;
+            region.key = region.startLine + "|" + content.substring(ls, le).trim();
+            regions.push(region);
+        }
+        root.foldRegions = regions;
+        const keys = new Set(regions.map(function(region) { return region.key; }));
+        let changed = false;
+        const next = {};
+        for (const key in root.collapsedFolds) {
+            if (keys.has(key))
+                next[key] = true;
+            else
+                changed = true;
+        }
+        if (changed)
+            root.collapsedFolds = next;
+    }
+
+    function moveCursorOutOfFold(region) {
+        const line = root.cursorLine;
+        if (line > region.startLine && line <= region.endLine) {
+            const start = root.positionForLine(region.startLine);
+            let end = root.positionForLine(region.startLine + 1) - 1;
+            if (end < start)
+                end = start;
+            editor.cursorPosition = Math.min(end, editor.text.length);
+            editor.select(editor.cursorPosition, editor.cursorPosition);
+        }
+    }
+
+    function setFold(region, collapsed) {
+        const next = Object.assign({}, root.collapsedFolds);
+        if (collapsed)
+            next[region.key] = true;
+        else
+            delete next[region.key];
+        root.collapsedFolds = next;
+        if (collapsed)
+            root.moveCursorOutOfFold(region);
+    }
+
+    function toggleFold(line) {
+        for (let i = 0; i < root.foldRegions.length; ++i) {
+            const region = root.foldRegions[i];
+            if (region.startLine === line) {
+                root.setFold(region, root.collapsedFolds[region.key] !== true);
+                return;
+            }
+        }
+    }
+
+    function foldAtCursor() {
+        const line = root.cursorLine;
+        let best = null;
+        let bestSpan = 0;
+        for (let i = 0; i < root.foldRegions.length; ++i) {
+            const region = root.foldRegions[i];
+            if (root.collapsedFolds[region.key] === true)
+                continue;
+            if (line < region.startLine || line > region.endLine)
+                continue;
+            const span = region.endLine - region.startLine;
+            if (!best || span < bestSpan || (span === bestSpan && region.startLine > best.startLine)) {
+                best = region;
+                bestSpan = span;
+            }
+        }
+        if (best)
+            root.setFold(best, true);
+    }
+
+    function unfoldAtCursor() {
+        const line = root.cursorLine;
+        let best = null;
+        let bestSpan = 0;
+        for (let i = 0; i < root.foldRegions.length; ++i) {
+            const region = root.foldRegions[i];
+            if (root.collapsedFolds[region.key] !== true)
+                continue;
+            if (line < region.startLine || line > region.endLine)
+                continue;
+            const span = region.endLine - region.startLine;
+            if (!best || span < bestSpan || (span === bestSpan && region.startLine > best.startLine)) {
+                best = region;
+                bestSpan = span;
+            }
+        }
+        if (best)
+            root.setFold(best, false);
+    }
+
+    function foldAll() {
+        const next = {};
+        for (let i = 0; i < root.foldRegions.length; ++i)
+            next[root.foldRegions[i].key] = true;
+        root.collapsedFolds = next;
+        let outermost = null;
+        for (let i = 0; i < root.foldRegions.length; ++i) {
+            const region = root.foldRegions[i];
+            if (root.cursorLine > region.startLine && root.cursorLine <= region.endLine
+                && (!outermost || region.endLine - region.startLine
+                    > outermost.endLine - outermost.startLine))
+                outermost = region;
+        }
+        if (outermost)
+            root.moveCursorOutOfFold(outermost);
+    }
+
+    function unfoldAll() {
+        root.collapsedFolds = {};
+    }
+
     Rectangle {
         anchors.fill: parent
         color: theme.background
@@ -745,7 +945,7 @@ Item {
         text: "0".repeat(Math.max(2, String(editor.lineCount).length))
     }
 
-    readonly property real gutterWidth: Math.max(52, lineNumberMetrics.width + 26)
+    readonly property real gutterWidth: Math.max(56, lineNumberMetrics.width + 38)
 
     Rectangle {
         id: currentLine
@@ -785,7 +985,7 @@ Item {
             objectName: "lineNumbers"
             x: 0
             y: editor.topPadding - scroll.contentY
-            width: gutter.width - 12
+            width: gutter.width - 30
             text: root.lineNumberText
             font: editor.font
             color: theme.colors.muted || theme.foreground
@@ -820,6 +1020,37 @@ Item {
                     root.breakpointConditionRequested(line);
                 else
                     root.breakpointToggled(line);
+            }
+        }
+
+        Repeater {
+            model: root.foldRegions
+
+            delegate: Item {
+                id: foldToggle
+                objectName: "foldToggle"
+                required property var modelData
+                property var region: modelData
+                readonly property rect lineRect: editor.positionToRectangle(root.positionForLine(region.startLine))
+                x: gutter.width - 18
+                y: lineRect.y - scroll.contentY
+                width: 16
+                height: editor.cursorRectangle.height
+
+                Label {
+                    anchors.centerIn: parent
+                    text: root.collapsedFolds[region.key] === true ? "\u203a" : "\u2304"
+                    color: theme.colors.muted || theme.foreground
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    Accessible.name: qsTr("Toggle fold")
+                    onClicked: root.toggleFold(region.startLine)
+                }
             }
         }
     }
@@ -937,6 +1168,7 @@ Item {
             onTextChanged: {
                 root.edited();
                 root.updateBracketMatches();
+                root.refreshFolds();
                 indentGuides.requestPaint();
                 minimapCanvas.requestPaint();
             }
@@ -1001,6 +1233,57 @@ Item {
         }
         ScrollBar.horizontal: ScrollBar {
             policy: ScrollBar.AsNeeded
+        }
+    }
+
+    Repeater {
+        model: root.collapsedRegions
+
+        delegate: Item {
+            id: foldCover
+            objectName: "foldCover"
+            required property var modelData
+            property var region: modelData
+            readonly property rect firstRect: editor.positionToRectangle(root.positionForLine(region.startLine + 1))
+            readonly property rect lastRect: editor.positionToRectangle(root.positionForLine(region.endLine))
+            readonly property rect startEnd: editor.positionToRectangle(Math.max(region.startOffset, root.positionForLine(region.startLine + 1) - 1))
+            y: firstRect.y - scroll.contentY
+            height: Math.max(0, lastRect.y + editor.cursorRectangle.height - firstRect.y)
+            width: root.width
+            z: 20
+            visible: height > 0
+
+            Rectangle {
+                width: gutter.width
+                height: parent.height
+                color: Qt.lighter(theme.background, 1.06)
+            }
+
+            Rectangle {
+                x: gutter.width
+                width: parent.width - gutter.width
+                height: parent.height
+                color: theme.background
+            }
+
+            Label {
+                objectName: "foldSummary"
+                x: gutter.width + startEnd.x - scroll.contentX + 8
+                y: 0
+                height: firstRect.height
+                text: "\\u22ef"
+                color: theme.colors.muted || theme.foreground
+                font.pixelSize: 14
+                font.bold: true
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                Accessible.name: qsTr("Unfold")
+                onClicked: root.toggleFold(region.startLine)
+            }
         }
     }
 

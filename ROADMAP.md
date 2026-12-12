@@ -98,8 +98,11 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   and closed files with regex backreferences.
 - Minimap with click/drag scrolling and indent guides (both toggleable and
   persisted).
-- Still to add: code folding, multi-cursor editing, breadcrumbs, structure
-  view, and a settings/keymap layer.
+- Code folding for brace blocks (gutter chevrons, Ctrl+Shift+[ / ],
+  fold/unfold all from the palette); the document text is untouched and
+  the cursor is kept out of collapsed regions.
+- Still to add: multi-cursor editing, breadcrumbs, structure view, and a
+  settings/keymap layer.
 
 ## Step 6 — debugger (core done)
 

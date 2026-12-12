@@ -59,6 +59,10 @@ ApplicationWindow {
         { title: qsTr("Previous tab"), subtitle: "Ctrl+Shift+Tab", action: "previousTab" },
         { title: qsTr("Move tab left"), subtitle: "Ctrl+Alt+Left", action: "moveTabLeft" },
         { title: qsTr("Move tab right"), subtitle: "Ctrl+Alt+Right", action: "moveTabRight" },
+        { title: qsTr("Fold"), subtitle: "Ctrl+Shift+[", action: "fold" },
+        { title: qsTr("Unfold"), subtitle: "Ctrl+Shift+]", action: "unfold" },
+        { title: qsTr("Fold all"), subtitle: "", action: "foldAll" },
+        { title: qsTr("Unfold all"), subtitle: "", action: "unfoldAll" },
         { title: qsTr("Run"), subtitle: "F5", action: "run" },
         { title: qsTr("Debug"), subtitle: "Shift+F9", action: "debug" },
         { title: qsTr("Continue"), subtitle: "F5", action: "continue" },
@@ -636,6 +640,14 @@ ApplicationWindow {
             win.nextTab(1);
         } else if (action === "previousTab") {
             win.nextTab(-1);
+        } else if (action === "fold") {
+            editor.foldAtCursor();
+        } else if (action === "unfold") {
+            editor.unfoldAtCursor();
+        } else if (action === "foldAll") {
+            editor.foldAll();
+        } else if (action === "unfoldAll") {
+            editor.unfoldAll();
         } else if (action === "moveTabLeft") {
             win.moveCurrentTab(-1);
         } else if (action === "moveTabRight") {
@@ -796,6 +808,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: !win.dialogOpen; onActivated: win.nextTab(-1) }
     Shortcut { sequence: "Ctrl+Alt+Left"; enabled: !win.dialogOpen; onActivated: win.moveCurrentTab(-1) }
     Shortcut { sequence: "Ctrl+Alt+Right"; enabled: !win.dialogOpen; onActivated: win.moveCurrentTab(1) }
+    Shortcut { sequence: "Ctrl+Shift+["; enabled: !win.dialogOpen; onActivated: editor.foldAtCursor() }
+    Shortcut { sequence: "Ctrl+Shift+]"; enabled: !win.dialogOpen; onActivated: editor.unfoldAtCursor() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: !win.dialogOpen; onActivated: win.openCommandPalette() }
     Shortcut { sequence: "Ctrl+P"; enabled: !win.dialogOpen; onActivated: win.openQuickOpen() }
@@ -2400,6 +2414,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Tab", action: qsTr("Next tab") },
                     { keys: "Ctrl+Shift+Tab", action: qsTr("Previous tab") },
                     { keys: "Ctrl+Alt+Left/Right", action: qsTr("Move tab left/right") },
+                    { keys: "Ctrl+Shift+[ / ]", action: qsTr("Fold / unfold at cursor") },
                     { keys: "Ctrl+Q", action: qsTr("Quit") },
                     { keys: "Tab", action: qsTr("Indent four spaces") },
                     { keys: "Shift+Tab", action: qsTr("Outdent") },
