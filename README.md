@@ -26,12 +26,12 @@ watches, project-wide search, and completion follow in the
 
 ## Download
 
-- **Linux:** [rostudio-0.34.0-linux-x86_64.tar.gz](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.34.0-linux-x86_64.tar.gz)
+- **Linux:** [rostudio-0.35.0-linux-x86_64.tar.gz](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.35.0-linux-x86_64.tar.gz)
   — extract and run `./install.sh` (installs to `~/.local`; `PREFIX` overrides).
-- **macOS (Apple Silicon):** [rostudio-0.34.0-macos-arm64.zip](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.34.0-macos-arm64.zip)
+- **macOS (Apple Silicon):** [rostudio-0.35.0-macos-arm64.zip](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.35.0-macos-arm64.zip)
   — unzip and open `rostudio.app` (`rolang` is bundled next to it; add that
   folder to your `PATH`). Unsigned build: right-click → Open the first time.
-- **Windows:** [rostudio-0.34.0-windows-x64.zip](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.34.0-windows-x64.zip)
+- **Windows:** [rostudio-0.35.0-windows-x64.zip](https://github.com/Rolang-Programmimg/rostudio/releases/latest/download/rostudio-0.35.0-windows-x64.zip)
   — unzip and run `rostudio.exe` (install `rolang` separately and put it on
   `PATH` for language features).
 

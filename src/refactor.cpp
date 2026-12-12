@@ -599,7 +599,8 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
     static const QRegularExpression signature(
         QStringLiteral("^\\s*(?:pub\\s+)?(?:build->|stack->)\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)"));
     static const QMap<QString, QStringList> builtinImports{
-        {QStringLiteral("quickprt"), {QStringLiteral("prt_"), QStringLiteral("prt")}},
+        {QStringLiteral("quickprt"), {QStringLiteral("prt_"), QStringLiteral("prt"),
+                                      QStringLiteral("sprint")}},
         {QStringLiteral("errors"), {QStringLiteral("eprt_"), QStringLiteral("eprt")}},
         {QStringLiteral("io"), {QStringLiteral("readln"), QStringLiteral("read_file"),
                                 QStringLiteral("write_file"), QStringLiteral("file_exists"),
@@ -632,6 +633,10 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
         {QStringLiteral("http"), {QStringLiteral("http_get"), QStringLiteral("http_post"),
                                   QStringLiteral("http_status")}},
         {QStringLiteral("uuid"), {QStringLiteral("make_uuid")}},
+        {QStringLiteral("map"), {QStringLiteral("make_map"), QStringLiteral("map_put"),
+                                 QStringLiteral("map_get"), QStringLiteral("map_get_or"),
+                                 QStringLiteral("map_has"), QStringLiteral("map_delete"),
+                                 QStringLiteral("map_len"), QStringLiteral("map_keys")}},
     };
 
     for (const QString &file : files) {
