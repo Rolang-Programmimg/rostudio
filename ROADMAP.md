@@ -108,7 +108,10 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   Tab apply at every cursor; navigation keys and Escape drop the extra
   cursors. (Auto-pair insertion and clipboard paste act on the primary
   cursor only while multi-cursor is active.)
-- Still to add: breadcrumbs, structure view, and a settings/keymap layer.
+- Breadcrumbs above the editor (file name + symbol enclosing the cursor
+  from the outline, click to jump), toggleable from the command palette
+  and persisted like the minimap.
+- Still to add: structure view and a settings/keymap layer.
 
 ## Step 6 — debugger (core done)
 

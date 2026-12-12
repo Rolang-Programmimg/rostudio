@@ -140,6 +140,13 @@ void Theme::setMinimapVisible(bool visible) {
     emit minimapVisibleChanged();
 }
 
+void Theme::setBreadcrumbsVisible(bool visible) {
+    if (visible == m_breadcrumbsVisible)
+        return;
+    m_breadcrumbsVisible = visible;
+    emit breadcrumbsVisibleChanged();
+}
+
 void Theme::setIndentGuides(bool guides) {
     if (guides == m_indentGuides)
         return;

@@ -110,6 +110,7 @@ ApplicationWindow {
         { title: qsTr("Replace in project"), action: "replaceProject" },
         { title: qsTr("Code actions"), subtitle: "Ctrl+.", action: "codeActions" },
         { title: qsTr("Toggle minimap"), action: "toggleMinimap" },
+        { title: qsTr("Toggle breadcrumbs"), action: "toggleBreadcrumbs" },
         { title: qsTr("Toggle indent guides"), action: "toggleIndentGuides" },
         { title: qsTr("Syntax theme: Omarchy"), action: "syntaxTheme:omarchy" },
         { title: qsTr("Syntax theme: One Dark"), action: "syntaxTheme:onedark" },
@@ -458,6 +459,20 @@ ApplicationWindow {
         editor.goToLocation(line, column);
     }
 
+    // The top-level symbol enclosing the cursor, for the breadcrumb bar:
+    // the last outline symbol starting at or before the cursor line
+    // (symbol lines are 0-based LSP lines, editor.cursorLine is 1-based).
+    function breadcrumbSymbol() {
+        const line = editor.cursorLine;
+        let best = null;
+        for (let i = 0; i < lsp.documentSymbols.length; ++i) {
+            const symbol = lsp.documentSymbols[i];
+            if (symbol.line >= 0 && symbol.line + 1 <= line)
+                best = symbol;
+        }
+        return best;
+    }
+
     function goToDefinition() {
         if (!backend.hasFile)
             return;
@@ -736,6 +751,8 @@ ApplicationWindow {
             win.requestCodeActions();
         } else if (action === "toggleMinimap") {
             theme.setMinimapVisible(!theme.minimapVisible);
+        } else if (action === "toggleBreadcrumbs") {
+            theme.setBreadcrumbsVisible(!theme.breadcrumbsVisible);
         } else if (action === "toggleIndentGuides") {
             theme.setIndentGuides(!theme.indentGuides);
         } else if (action.startsWith("syntaxTheme:")) {
@@ -1200,6 +1217,72 @@ ApplicationWindow {
                                 Material.roundedScale: theme.radius
                                 onClicked: win.request("new")
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        id: breadcrumbBar
+                        objectName: "breadcrumbBar"
+                        Accessible.name: qsTr("Breadcrumbs")
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: visible ? 24 : 0
+                        visible: theme.breadcrumbsVisible && !win.showWelcome && backend.hasFile
+                        color: theme.background
+                        clip: true
+
+                        readonly property var currentSymbol: win.breadcrumbSymbol()
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+
+                            Label {
+                                text: backend.fileName
+                                color: theme.colors.muted || theme.foreground
+                                font.pixelSize: 12
+                                elide: Text.ElideMiddle
+                                Layout.maximumWidth: 260
+                            }
+
+                            Label {
+                                visible: breadcrumbBar.currentSymbol !== null
+                                text: "›"
+                                color: theme.colors.muted || theme.foreground
+                                font.pixelSize: 12
+                            }
+
+                            Label {
+                                id: breadcrumbSymbolLabel
+                                objectName: "breadcrumbSymbol"
+                                visible: breadcrumbBar.currentSymbol !== null
+                                text: breadcrumbBar.currentSymbol ? breadcrumbBar.currentSymbol.name : ""
+                                color: theme.accent
+                                font.pixelSize: 12
+                                font.bold: true
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 320
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    Accessible.name: qsTr("Go to enclosing symbol")
+                                    onClicked: {
+                                        const symbol = breadcrumbBar.currentSymbol;
+                                        if (symbol)
+                                            win.openLocation(backend.filePath, symbol.line + 1, symbol.column + 1);
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: theme.colors.selection
+                            opacity: 0.45
                         }
                     }
 

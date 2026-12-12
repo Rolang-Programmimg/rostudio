@@ -22,6 +22,7 @@ class Theme : public QObject {
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(QString syntaxTheme READ syntaxTheme NOTIFY syntaxThemeChanged)
     Q_PROPERTY(bool minimapVisible READ minimapVisible NOTIFY minimapVisibleChanged)
+    Q_PROPERTY(bool breadcrumbsVisible READ breadcrumbsVisible NOTIFY breadcrumbsVisibleChanged)
     Q_PROPERTY(bool indentGuides READ indentGuides NOTIFY indentGuidesChanged)
     Q_PROPERTY(bool formatOnSave READ formatOnSave NOTIFY formatOnSaveChanged)
 
@@ -43,6 +44,8 @@ public:
     Q_INVOKABLE QStringList syntaxThemes() const;
     bool minimapVisible() const { return m_minimapVisible; }
     Q_INVOKABLE void setMinimapVisible(bool visible);
+    bool breadcrumbsVisible() const { return m_breadcrumbsVisible; }
+    Q_INVOKABLE void setBreadcrumbsVisible(bool visible);
     bool indentGuides() const { return m_indentGuides; }
     bool formatOnSave() const { return m_formatOnSave; }
     Q_INVOKABLE void setFormatOnSave(bool format);
@@ -58,6 +61,7 @@ signals:
     void changed();
     void syntaxThemeChanged();
     void minimapVisibleChanged();
+    void breadcrumbsVisibleChanged();
     void indentGuidesChanged();
     void formatOnSaveChanged();
 
@@ -69,6 +73,7 @@ private:
     QString m_directory;
     QString m_syntaxTheme = QStringLiteral("omarchy");
     bool m_minimapVisible = true;
+    bool m_breadcrumbsVisible = true;
     bool m_indentGuides = true;
     bool m_formatOnSave = false;
     QHash<QString, QColor> m_colors;

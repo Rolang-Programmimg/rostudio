@@ -1430,6 +1430,12 @@ private slots:
         QVERIFY(!theme.minimapVisible());
         QCOMPARE(minimapChanged.count(), 1);
         theme.setMinimapVisible(true);
+        QVERIFY(theme.breadcrumbsVisible());
+        QSignalSpy breadcrumbsChanged(&theme, &Theme::breadcrumbsVisibleChanged);
+        theme.setBreadcrumbsVisible(false);
+        QVERIFY(!theme.breadcrumbsVisible());
+        QCOMPARE(breadcrumbsChanged.count(), 1);
+        theme.setBreadcrumbsVisible(true);
         QVERIFY(theme.syntaxThemes().contains(QString("monokai")));
         QVERIFY(theme.syntaxThemes().contains(QString("github-light")));
         theme.setSyntaxTheme(QStringLiteral("bogus"));
@@ -1997,6 +2003,12 @@ private slots:
         auto *codeEditor = item(window->contentItem(), "codeEditor");
         QVERIFY(editor);
         QVERIFY(codeEditor);
+        auto *breadcrumbBar = item(window->contentItem(), "breadcrumbBar");
+        QVERIFY(breadcrumbBar);
+        auto *breadcrumbSymbol = item(window->contentItem(), "breadcrumbSymbol");
+        QVERIFY(breadcrumbSymbol);
+        // No LSP symbols yet in this editor: the symbol segment stays empty.
+        QCOMPARE(breadcrumbSymbol->property("text").toString(), QString());
         codeEditor->forceActiveFocus();
         codeEditor->setProperty("text", QString("one two one\n"));
         codeEditor->setProperty("cursorPosition", 0);

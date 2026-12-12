@@ -122,6 +122,7 @@ int main(int argc, char *argv[]) {
     theme.setSyntaxTheme(settings.value(QStringLiteral("editor/syntaxTheme"), QStringLiteral("omarchy"))
                              .toString());
     theme.setMinimapVisible(settings.value(QStringLiteral("editor/minimap"), true).toBool());
+    theme.setBreadcrumbsVisible(settings.value(QStringLiteral("editor/breadcrumbs"), true).toBool());
     theme.setIndentGuides(settings.value(QStringLiteral("editor/indentGuides"), true).toBool());
     theme.setFormatOnSave(settings.value(QStringLiteral("editor/formatOnSave"), false).toBool());
     QObject::connect(&theme, &Theme::formatOnSaveChanged, &settings, [&settings, &theme] {
@@ -134,6 +135,10 @@ int main(int argc, char *argv[]) {
     });
     QObject::connect(&theme, &Theme::minimapVisibleChanged, &settings, [&settings, &theme] {
         settings.setValue(QStringLiteral("editor/minimap"), theme.minimapVisible());
+        settings.sync();
+    });
+    QObject::connect(&theme, &Theme::breadcrumbsVisibleChanged, &settings, [&settings, &theme] {
+        settings.setValue(QStringLiteral("editor/breadcrumbs"), theme.breadcrumbsVisible());
         settings.sync();
     });
     QObject::connect(&theme, &Theme::indentGuidesChanged, &settings, [&settings, &theme] {
