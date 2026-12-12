@@ -292,7 +292,7 @@ Item {
 
         for (let li = 0; li < strippedLines.length; li++) {
             const trimmed = strippedLines[li].trim();
-            if (trimmed === "}}" || /^(pub\s+)?(build->|stack->)/.test(trimmed)) {
+            if (trimmed === "}" || trimmed === "}}" || /^(pub\s+)?(build->|stack->)/.test(trimmed)) {
                 root.extractError = qsTr("Select lines inside a function body.");
                 return 0;
             }
@@ -430,7 +430,7 @@ Item {
         const params = freeVars.map(function(name) { return name + ": " + paramTypes[name]; }).join(", ");
         const signature = "build-> " + newName + "(" + params + ")"
                           + (returnType ? " -> " + returnType : "") + " {";
-        const functionText = signature + "\n" + bodyLines.join("\n") + "\n}}\n";
+        const functionText = signature + "\n" + bodyLines.join("\n") + "\n  }\n}\n";
 
         const call = newName + "(" + freeVars.join(", ") + ")";
         const replacement = baseIndent + (returnType ? "return " + call + ";" : call + ";");
