@@ -54,13 +54,14 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   the project panel remain lexical (strings/comments skipped).
 - Completion (Ctrl+Space popup: keywords, types, import-gated builtins and
   DSL statement starters for every import, device words for the
-  esp32/arduino/raspberrypi/flipper mods, symbols declared in the file,
+  esp32/arduino/raspberrypi/flipper/code mods and colorgirl colors,
+  symbols declared in the file,
   in-scope locals, and `pub` symbols from imported modules) and signature
   help (parameter hint above the cursor with the active parameter
   highlighted; callees resolve semantically, including module functions
   and shadowing lambdas). The editor's
-  highlighter and import organizer likewise know all seventeen imports and
-  five mods.
+  highlighter and import organizer likewise know all twenty-three imports
+  and six mods.
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
   code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
   and remove-unknown-import).
