@@ -1464,11 +1464,13 @@ private slots:
             "make_uuid();\n"
             "make_map();\n"
             "map_get_or(m, \"k\", 0);\n"
-            "sprint(\"x={}\", 1);\n");
+            "sprint(\"x={}\", 1);\n"
+            "sqrt(2.0);\n"
+            "min(1, 2);\n");
         radio.setPlainText(radioText);
         RoHighlighter radioHighlighter(&radio, &theme);
         radioHighlighter.rehighlight();
-        for (int line = 0; line < 13; ++line)
+        for (int line = 0; line < 15; ++line)
             QCOMPARE(colorAt(radio.findBlockByNumber(line), 0), builtinColor.name());
         const int passwordAt = radioText.indexOf(QStringLiteral("create_password"));
         const int passwordLine = radioText.left(passwordAt).count(QLatin1Char('\n'));

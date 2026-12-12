@@ -70,6 +70,8 @@ const QSet<QString> &builtins() {
         "make_map", "map_put", "map_get", "map_get_or", "map_has",
         "map_delete", "map_len", "map_keys",
         "byte_len", "byte_at", "find_byte", "byte_slice",
+        "sqrt", "pow", "floor", "ceil", "abs", "min", "max",
+        "sort", "reverse", "contains", "repeat",
         "create_file", "open_file", "write_file_newline", "close_file", "read_text",
         "list_files", "file_size", "current_folder", "change_folder", "make_folder",
         "remove_folder", "copy_file", "move_file", "rename_file", "delete_file",
@@ -311,7 +313,7 @@ void RoHighlighter::highlightBlock(const QString &text) {
     }
 
     static const QRegularExpression operators(
-        R"(->|=>|::|:=|\.\.=|\.\.|==|!=|<=|>=|&&|\|\||\+=|-=|\*=|/=|%=|\+\+|--|[+\-*/%<>=!?])");
+        R"(->|=>|::|:=|\.\.=|\.\.|==|!=|<=|>=|<<|>>|&=|\|=|\^=|&&|\|\||\+=|-=|\*=|/=|%=|\+\+|--|[+\-*/%<>=!?&|^~])");
     for (auto it = operators.globalMatch(text); it.hasNext();) {
         const auto match = it.next();
         setFormat(match.capturedStart(), match.capturedLength(), m_formats.operatorFormat);
