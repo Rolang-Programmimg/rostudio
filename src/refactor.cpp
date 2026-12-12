@@ -637,6 +637,7 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
                                  QStringLiteral("map_get"), QStringLiteral("map_get_or"),
                                  QStringLiteral("map_has"), QStringLiteral("map_delete"),
                                  QStringLiteral("map_len"), QStringLiteral("map_keys")}},
+        {QStringLiteral("catch_error"), {QStringLiteral("catch_error"), QStringLiteral("end_catch")}},
     };
 
     for (const QString &file : files) {

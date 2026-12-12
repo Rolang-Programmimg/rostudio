@@ -69,6 +69,7 @@ const QSet<QString> &builtins() {
         "http_get", "http_post", "http_status", "make_uuid", "sprint",
         "make_map", "map_put", "map_get", "map_get_or", "map_has",
         "map_delete", "map_len", "map_keys",
+        "catch_error", "end_catch",
         "byte_len", "byte_at", "find_byte", "byte_slice",
         "sqrt", "pow", "floor", "ceil", "abs", "min", "max",
         "sort", "reverse", "contains", "repeat",
