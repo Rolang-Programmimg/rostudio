@@ -74,7 +74,7 @@ jobs:
           host: mac
           target: desktop
           arch: clang_64
-          modules: qtwebengine qtwebchannel
+          modules: qtwebengine qtwebchannel qtpositioning
 
       - name: Build RoStudio and RoLang
         run: |
@@ -116,7 +116,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtwebengine qtwebchannel
+          modules: qtwebengine qtwebchannel qtpositioning
 
       - name: Build RoStudio
         run: |
