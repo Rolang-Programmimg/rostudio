@@ -657,6 +657,7 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
         {QStringLiteral("code"), {QStringLiteral("start_coding"), QStringLiteral("end_code")}},
         {QStringLiteral("web_dev"), {QStringLiteral("build_web_page")}},
         {QStringLiteral("catch_error"), {QStringLiteral("catch_error"), QStringLiteral("end_catch")}},
+        {QStringLiteral("nmap"), {QStringLiteral("map_string")}},
         {QStringLiteral("colorgirl"), {QStringLiteral("color_black"), QStringLiteral("color_red"),
                                        QStringLiteral("color_green"), QStringLiteral("color_yellow"),
                                        QStringLiteral("color_blue"), QStringLiteral("color_magenta"),

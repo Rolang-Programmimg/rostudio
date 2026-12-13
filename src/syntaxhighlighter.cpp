@@ -92,6 +92,7 @@ const QSet<QString> &builtins() {
         "style_strikethrough", "style_double_underline", "style_normal_intensity",
         "style_no_italic", "style_no_underline", "style_no_blink",
         "style_no_reverse", "style_no_hidden", "style_no_strikethrough",
+        "map_string",
         "byte_len", "byte_at", "find_byte", "byte_slice",
         "sqrt", "pow", "floor", "ceil", "abs", "min", "max",
         "sort", "reverse", "contains", "repeat",
