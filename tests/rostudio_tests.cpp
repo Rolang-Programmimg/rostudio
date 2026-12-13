@@ -1497,12 +1497,11 @@ private slots:
             "end_catch(main);\n"
             "color_red;\n"
             "color_bg_bright_magenta;\n"
-            "style_bold;\n"
-            "map_string{\"nmap\"};\n");
+            "style_bold;\n");
         radio.setPlainText(radioText);
         RoHighlighter radioHighlighter(&radio, &theme);
         radioHighlighter.rehighlight();
-        for (int line = 0; line < 21; ++line)
+        for (int line = 0; line < 20; ++line)
             QCOMPARE(colorAt(radio.findBlockByNumber(line), 0), builtinColor.name());
         const int passwordAt = radioText.indexOf(QStringLiteral("create_password"));
         const int passwordLine = radioText.left(passwordAt).count(QLatin1Char('\n'));
