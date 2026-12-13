@@ -23,6 +23,18 @@ mkdir -p "$stage/bin" \
          "$stage/share/licenses/rostudio"
 
 install -m 0755 "$root/build/rostudio" "$stage/bin/rostudio"
+
+# Optional bundled rolang (CI sets ROLANG_BIN; the macOS download has
+# bundled it alongside the .app all along -- the Linux tarball now
+# ships it next to rostudio so language features work out of the box).
+rolang_bin="${ROLANG_BIN:-}"
+if [[ -n "$rolang_bin" ]]; then
+    if [[ ! -x "$rolang_bin" ]]; then
+        echo "ROLANG_BIN is set but not executable: $rolang_bin" >&2
+        exit 1
+    fi
+    install -m 0755 "$rolang_bin" "$stage/bin/rolang"
+fi
 install -m 0644 "$root/share/rostudio.desktop" "$stage/share/applications/rostudio.desktop"
 install -m 0644 "$root/share/rostudio.svg" "$stage/share/icons/hicolor/scalable/apps/rostudio.svg"
 install -m 0644 "$root/LICENSE" "$stage/share/licenses/rostudio/LICENSE"
@@ -35,6 +47,9 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 prefix=${PREFIX:-"$HOME/.local"}
 install -Dm755 "$here/bin/rostudio" "$prefix/bin/rostudio"
+if [ -x "$here/bin/rolang" ]; then
+  install -Dm755 "$here/bin/rolang" "$prefix/bin/rolang"
+fi
 install -Dm644 "$here/share/applications/rostudio.desktop" \
     "$prefix/share/applications/rostudio.desktop"
 install -Dm644 "$here/share/icons/hicolor/scalable/apps/rostudio.svg" \

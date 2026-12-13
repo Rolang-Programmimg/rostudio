@@ -24,6 +24,12 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Check out RoLang for bundling
+        uses: actions/checkout@v4
+        with:
+          repository: Rolang-Programmimg/rolang
+          path: rolang-src
+
       - name: Install the package's dependencies
         run: |
           if curl -fsSL "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/${{ github.event.repository.name }}/PKGBUILD" -o "$RUNNER_TEMP/PKGBUILD" 2>/dev/null; then
@@ -46,7 +52,9 @@ jobs:
           locale-gen
 
       - name: Build, test, and package
-        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/release'
+        run: |
+          cc -std=c11 -O2 -o rolang-bin rolang-src/src/rolang.c -pthread -lm
+          su tester -c 'ROLANG_BIN=$PWD/rolang-bin LANG=en_US.UTF-8 dbus-run-session -- bin/release'
 
       - name: Upload the Linux tarball
         uses: actions/upload-artifact@v4
@@ -162,5 +170,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "RoStudio ${GITHUB_REF_NAME#v}" \
-            --notes "Downloads: Linux tarball (extract, run ./install.sh), macOS zip (open the app; rolang is bundled next to it — add it to PATH), Windows zip (run rostudio.exe). Requires Qt 6 bundled in each download; rolang is required for language features (bundled on macOS, separate on Linux/Windows)." \
+            --notes "Downloads: Linux tarball (extract, run ./install.sh), macOS zip (open the app; rolang is bundled next to it — add it to PATH), Windows zip (run rostudio.exe). Requires Qt 6 bundled in each download; rolang is required for language features (bundled on macOS/Linux, separate on Windows)." \
             dist/*

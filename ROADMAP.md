@@ -203,7 +203,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
 - Still to add: clean-install verification on Ubuntu/Debian/Fedora (the
   Linux build is Arch-based; dependencies are documented for `apt`/`dnf`/
   `pacman` in the README build notes), an AppImage, Intel Macs, signing/
-  notarization, and bundling `rolang` on Windows.
+  notarization, and bundling `rolang` on Windows (the Linux tarball
+  bundles it since 0.43.0).
 
 ## Step 12 — Web Dev live preview (done)
 
