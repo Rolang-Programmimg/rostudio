@@ -33,7 +33,7 @@ jobs:
           else
             # No packaged recipe yet: the explicit dependency list.
             pacman -S --noconfirm --needed base-devel cmake dbus fontconfig \
-              qt6-base qt6-declarative qt6-svg
+              qt6-base qt6-declarative qt6-svg qt6-webengine
           fi
 
       - name: Set up a user and a locale like a desktop's
