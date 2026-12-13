@@ -201,6 +201,15 @@ app = "src/main.ro"
 - **Ctrl+Shift+B** builds the current project or file with `rolang build`.
 - **Ctrl+Shift+C** compiles to a native binary with `rolang compile -o`
   (output named after the entry file, beside it).
+- **Web Dev** (top-bar button or **Ctrl+Shift+W**) opens the live web
+  preview for `web_dev` mod pages (`rolang::mod::<code>` +
+  `rolang::mod::<web_dev>`): an embedded web view beside the editor
+  that re-runs `rolang preview` on a debounce as you type, so the
+  rendered page follows your html/css/javascript while you code. A
+  failed build keeps the last good page and reports in Output; a file
+  missing either mod gets a message naming the lines to add. The same
+  build runs headless as `rostudio preview <file> [-o out.html]
+  [--json]`.
 - **Format on save** (palette toggle, persisted): every save re-formats the
   buffer through `rolang fmt` immediately afterwards.
 - The bottom tool window switches between **Problems**, **Output**, **Tests**,
@@ -340,12 +349,14 @@ Agent examples:
 ```sh
 rostudio check examples/hello.ro --json
 rostudio format examples/hello.ro --check
+rostudio preview examples/site.ro --json
 rostudio run examples/hello.ro --json
 rostudio open examples/hello.ro --line 1
 ```
 
 `rolang` must be on `PATH` for language intelligence. The installation from
-the RoLang repository (`make install`) is enough.
+the RoLang repository (`make install`) is enough. Building RoStudio also
+needs Qt 6 WebEngine (`qt6-webengine` on Arch) for the Web Dev live pane.
 
 ## Keyboard
 
@@ -397,6 +408,7 @@ the RoLang repository (`make install`) is enough.
 | `Ctrl+Alt+L` | Format the current document |
 | `Ctrl+Shift+B` | Build |
 | `Ctrl+Shift+C` | Compile to native binary |
+| `Ctrl+Shift+W` | Toggle Web Dev live preview |
 | `Ctrl+Q` | Quit, asking first if there are changes |
 | `Tab` / `Shift+Tab` | Indent / outdent |
 | `F1` | Show or hide this list |
@@ -408,7 +420,8 @@ the RoLang repository (`make install`) is enough.
   tracks documents, parses diagnostics and hover, and never blocks the UI.
 - `src/runner.{h,cpp}` runs `rolang run`, `check --json`, `fmt --stdout`, and
   `build` asynchronously, merges checker diagnostics, and owns the Output
-  stream.
+  stream. It also runs `rolang preview` for the Web Dev live pane and
+  publishes the built page (`previewHtml`) for the embedded web view.
 - `src/runconfigs.{h,cpp}` persists named run configurations (target,
   arguments, working directory, environment, main types) in QSettings.
 - `src/BottomPanel.qml` is the shared Problems/Output/Tests/Tasks/Git tool window.

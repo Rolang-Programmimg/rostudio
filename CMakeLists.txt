@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(rostudio VERSION 0.40.0 LANGUAGES CXX)
+project(rostudio VERSION 0.41.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-set(ROSTUDIO_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
+set(ROSTUDIO_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 WebEngineQuick Test)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The XDG portal file chooser (Linux desktops) speaks D-Bus; other
   # platforms use the native dialogs in nativefilepicker.cpp instead.
@@ -33,7 +33,7 @@ endif()
 add_library(rostudio_core STATIC ${rostudio_sources})
 target_include_directories(rostudio_core PUBLIC src)
 target_link_libraries(rostudio_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebEngineQuick)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(rostudio_core PUBLIC Qt6::DBus)
 else()

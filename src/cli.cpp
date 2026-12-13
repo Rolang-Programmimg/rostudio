@@ -123,6 +123,8 @@ void printUsage() {
     writeLine(QStringLiteral("  rostudio open <file|folder> [--line N]      Open in the IDE"));
     writeLine(QStringLiteral("  rostudio check <file|folder> [--json]       Check with rolang"));
     writeLine(QStringLiteral("  rostudio format <file> [--check] [--json]   Format, or report formatting"));
+    writeLine(QStringLiteral("  rostudio preview <file> [-o out.html] [--json]"));
+    writeLine(QStringLiteral("                                            Build a web_dev page with rolang preview"));
     writeLine(QStringLiteral("  rostudio run <file|folder> [--json] [-- <program args...>]"));
     writeLine(QStringLiteral("                                            Run with rolang; args after -- go to the program"));
     writeLine(QString());
@@ -285,10 +287,52 @@ int runCommand(const QString &path, bool json, const QStringList &programArgs) {
     return qBound(0, result.exitCode, 255);
 }
 
+int previewCommand(const QString &path, const QString &outArg, bool json) {
+    QString outPath = outArg;
+    if (outPath.isEmpty()) {
+        // Mirror `rolang preview`: source path with .ro swapped for .html.
+        outPath = path.endsWith(QStringLiteral(".ro")) ? path.left(path.size() - 3)
+                                                        : path;
+        outPath += QStringLiteral(".html");
+    }
+    QStringList arguments{QStringLiteral("preview"), path, QStringLiteral("-o"), outPath};
+    const ToolResult result = runTool(arguments);
+    if (!result.started)
+        return fail(QStringLiteral("Could not start rolang: %1").arg(result.error), json, path);
+    if (result.timedOut)
+        return fail(QStringLiteral("rolang preview timed out."), json, path);
+    if (result.exitCode != 0 || result.crashed) {
+        QString message = QString::fromUtf8(result.err).trimmed();
+        if (message.isEmpty())
+            message = QString::fromUtf8(result.out).trimmed();
+        return fail(message.isEmpty() ? QStringLiteral("rolang preview failed.") : message,
+                    json, path);
+    }
+    const QFileInfo info(outPath);
+    if (!info.isFile()) {
+        return fail(QStringLiteral("rolang preview produced no page. "
+                                   "(The program must call build_web_page."),
+                    json, path);
+    }
+    if (json) {
+        QJsonObject object;
+        object.insert(QStringLiteral("ok"), true);
+        object.insert(QStringLiteral("path"), path);
+        object.insert(QStringLiteral("html"), info.absoluteFilePath());
+        object.insert(QStringLiteral("bytes"), info.size());
+        writeJson(object);
+    } else {
+        const QString wrote = QString::fromUtf8(result.out).trimmed();
+        writeLine(wrote.isEmpty() ? QStringLiteral("Wrote ") + outPath : wrote);
+    }
+    return 0;
+}
+
 } // namespace
 
 bool Cli::isCommand(const QString &command) {
     return command == QLatin1String("check") || command == QLatin1String("format")
+           || command == QLatin1String("preview")
            || command == QLatin1String("run") || command == QLatin1String("help")
            || command == QLatin1String("--help") || command == QLatin1String("-h")
            || command == QLatin1String("--version") || command == QLatin1String("-v");
@@ -309,6 +353,7 @@ int Cli::run(const QStringList &arguments) {
     bool json = false;
     bool checkOnly = false;
     QString path;
+    QString previewOut;
     QStringList programArgs;
     for (int i = 2; i < arguments.size(); ++i) {
         const QString argument = arguments.at(i);
@@ -325,6 +370,12 @@ int Cli::run(const QStringList &arguments) {
         }
         if (argument == QLatin1String("--json")) {
             json = true;
+        } else if (argument == QLatin1String("-o") && command == QLatin1String("preview")) {
+            if (++i >= arguments.size()) {
+                writeError(QStringLiteral("rostudio: -o needs an output path"));
+                return 2;
+            }
+            previewOut = arguments.at(i);
         } else if (argument == QLatin1String("--check") && command == QLatin1String("format")) {
             checkOnly = true;
         } else if (argument.startsWith(QLatin1Char('-'))) {
@@ -352,5 +403,7 @@ int Cli::run(const QStringList &arguments) {
         return checkCommand(path, json);
     if (command == QLatin1String("format"))
         return formatCommand(path, checkOnly, json);
+    if (command == QLatin1String("preview"))
+        return previewCommand(path, previewOut, json);
     return runCommand(path, json, programArgs);
 }

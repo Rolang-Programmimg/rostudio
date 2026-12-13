@@ -119,7 +119,11 @@ Runner::Runner(Backend *backend, Workspace *workspace, QObject *parent)
                     return;
                 }
 
-                if (m_task == Task::Check) {
+                if (m_task == Task::Preview) {
+                    finishPreview(exitCode);
+                    setStatus(exitCode == 0 ? QStringLiteral("success") : QStringLiteral("failed"),
+                              exitCode);
+                } else if (m_task == Task::Check) {
                     finishCheck(m_stdout);
                     setStatus(exitCode == 0 ? QStringLiteral("success") : QStringLiteral("failed"),
                               exitCode);
@@ -176,6 +180,8 @@ QString Runner::taskName(Task task) const {
         return tr("Format");
     case Task::Compile:
         return tr("Compile");
+    case Task::Preview:
+        return tr("Web preview");
     default:
         return {};
     }
@@ -413,6 +419,72 @@ void Runner::compile() {
               directory);
 }
 
+void Runner::preview() {
+    if (m_running)
+        return;
+    m_task = Task::Preview;
+    emit taskChanged();
+
+    if (!m_previewTemp)
+        m_previewTemp = std::make_unique<QTemporaryDir>();
+    if (!m_previewTemp->isValid()) {
+        fail(tr("Could not create a temporary folder for the web preview."));
+        return;
+    }
+    m_previewOutPath = m_previewTemp->filePath(QStringLiteral("index.html"));
+
+    QString target;
+    QString directory;
+    if (m_backend->hasFile()) {
+        // `rolang preview` runs the saved file, so save first (as Run
+        // does). The live preview calls this on a debounce while the
+        // user types, which keeps the file and the pane in sync.
+        if (!prepareFile())
+            return;
+        if (m_workspace->hasFolder() && !m_workspace->entryPath().isEmpty()) {
+            target = m_workspace->entryPath();
+            directory = m_workspace->rootPath();
+        } else if (m_workspace->hasFolder() && m_workspace->hasManifest()) {
+            target = m_workspace->rootPath();
+            directory = m_workspace->rootPath();
+        } else {
+            target = m_backend->filePath();
+            directory = m_backend->directory();
+        }
+    } else {
+        // Unnamed buffer: preview the editor text from a temp file.
+        const QString sourcePath = m_previewTemp->filePath(QStringLiteral("preview.ro"));
+        QFile file(sourcePath);
+        if (!file.open(QIODevice::WriteOnly) || file.write(m_backend->text().toUtf8()) < 0) {
+            fail(tr("Could not write the temporary file for the web preview."));
+            return;
+        }
+        file.close();
+        target = sourcePath;
+        directory = m_previewTemp->path();
+    }
+    startTask(Task::Preview,
+              {QStringLiteral("preview"), target, QStringLiteral("-o"), m_previewOutPath},
+              directory);
+}
+
+void Runner::finishPreview(int exitCode) {
+    if (exitCode != 0) {
+        appendOutput(tr("Web preview failed (exit %1). The previous page is still shown.").arg(exitCode) + '\n');
+        return;
+    }
+    QFile file(m_previewOutPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        appendOutput(tr("Web preview produced no page.") + '\n');
+        return;
+    }
+    const QString html = QString::fromUtf8(file.readAll());
+    if (html == m_previewHtml)
+        return;
+    m_previewHtml = html;
+    emit previewChanged();
+}
+
 void Runner::formatDocument() {
     if (m_running)
         return;
@@ -480,6 +552,9 @@ void Runner::rerun() {
         break;
     case Task::Compile:
         compile();
+        break;
+    case Task::Preview:
+        preview();
         break;
     default:
         break;

@@ -24,6 +24,10 @@ class Runner : public QObject {
     Q_PROPERTY(QString task READ task NOTIFY taskChanged)
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(int exitCode READ exitCode NOTIFY statusChanged)
+    // The last page built by `rolang preview` (web_dev mod), ready to
+    // hand to the Web Dev live preview pane. Empty until a preview run
+    // succeeds; a failed run keeps the previous page.
+    Q_PROPERTY(QString previewHtml READ previewHtml NOTIFY previewChanged)
 
 public:
     explicit Runner(Backend *backend, Workspace *workspace, QObject *parent = nullptr);
@@ -35,6 +39,7 @@ public:
     QString task() const;
     bool running() const { return m_running; }
     int exitCode() const { return m_exitCode; }
+    QString previewHtml() const { return m_previewHtml; }
 
     Q_INVOKABLE void run();
     Q_INVOKABLE void check();
@@ -44,6 +49,9 @@ public:
     Q_INVOKABLE void runConfiguration(const QVariantMap &config);
     Q_INVOKABLE void buildTarget(const QString &path);
     Q_INVOKABLE void compile();
+    // Build the current web_dev page with `rolang preview` and publish
+    // it as previewHtml for the live preview pane.
+    Q_INVOKABLE void preview();
     Q_INVOKABLE void formatDocument();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void writeInput(const QString &text);
@@ -55,6 +63,7 @@ signals:
     void taskChanged();
     void runningChanged();
     void checkDiagnosticsReady(const QVector<LspDiagnostic> &diagnostics);
+    void previewChanged();
 
 private:
     enum class Task {
@@ -64,6 +73,7 @@ private:
         Build,
         Format,
         Compile,
+        Preview,
     };
 
     Task taskType() const { return m_task; }
@@ -77,6 +87,7 @@ private:
     void setStatus(const QString &status, int exitCode);
     void finishCheck(const QString &standardOutput);
     void finishFormat();
+    void finishPreview(int exitCode);
     QString rolangExecutable() const;
     static QString commandLine(const QString &program, const QStringList &arguments);
 
@@ -91,6 +102,9 @@ private:
     QString m_formatSource;
     QString m_formatPath;
     std::unique_ptr<QTemporaryDir> m_formatTemp;
+    std::unique_ptr<QTemporaryDir> m_previewTemp;
+    QString m_previewHtml;
+    QString m_previewOutPath;
     int m_exitCode = 0;
     bool m_running = false;
     bool m_stopped = false;

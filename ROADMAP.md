@@ -60,8 +60,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   help (parameter hint above the cursor with the active parameter
   highlighted; callees resolve semantically, including module functions
   and shadowing lambdas). The editor's
-  highlighter and import organizer likewise know all twenty-three imports
-  and six mods.
+  highlighter and import organizer likewise know all twenty-four imports
+  and seven mods.
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
   code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
   and remove-unknown-import).
@@ -204,3 +204,15 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   Linux build is Arch-based; dependencies are documented for `apt`/`dnf`/
   `pacman` in the README build notes), an AppImage, Intel Macs, signing/
   notarization, and bundling `rolang` on Windows.
+
+## Step 12 — Web Dev live preview (done)
+
+- The **Web Dev** button (Ctrl+Shift+W) toggles an embedded WebEngine
+  pane for `web_dev` mod pages: while it is open, edits re-run
+  `rolang preview` on a 600ms debounce and the page re-renders live
+  as you code; errors keep the last good page and report in Output.
+- The button requires both `rolang::mod::<code>` and
+  `rolang::mod::<web_dev>` in the file and says so when one is
+  missing. The headless twin is `rostudio preview <file> [-o]
+  [--json]` (and `rolang preview` itself, which the pane drives).
+- Requires Qt 6 WebEngine at build time (new CMake dependency).

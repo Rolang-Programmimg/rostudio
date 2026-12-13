@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtWebEngine
 
 ApplicationWindow {
     id: win
@@ -32,6 +33,7 @@ ApplicationWindow {
     property bool guardAll: false
     property bool loadingEditor: true
     property bool problemsOpen: false
+    property bool webPreviewOpen: false
     property int bottomTab: 0
     property int hoverPosition: -1
     property string renameError: ""
@@ -80,6 +82,7 @@ ApplicationWindow {
         { title: qsTr("Check"), subtitle: "Ctrl+Shift+K", action: "check" },
         { title: qsTr("Format document"), subtitle: "Ctrl+Alt+L", action: "format" },
         { title: qsTr("Build"), subtitle: "Ctrl+Shift+B", action: "build" },
+        { title: qsTr("Toggle Web Dev live preview"), subtitle: "Ctrl+Shift+W", action: "webDev" },
         { title: qsTr("Compile to native binary"), subtitle: "Ctrl+Shift+C", action: "compile" },
         { title: qsTr("Toggle format on save"), action: "toggleFormatOnSave" },
         { title: qsTr("Show Git"), subtitle: "Ctrl+Shift+G", action: "showGit" },
@@ -312,6 +315,37 @@ ApplicationWindow {
         }
         win.revealTasks();
         tasks.refresh();
+    }
+
+    // Web Dev live preview (web_dev mod): the file must bring in BOTH
+    // the code mod (captures each language block) and the web_dev mod
+    // (binds them into a page). While the pane is open, edits re-run
+    // `rolang preview` on a debounce and the pane re-renders live.
+    function hasWebDevMods(text) {
+        return text.indexOf("rolang::mod::<code>") >= 0
+            && text.indexOf("rolang::mod::<web_dev>") >= 0;
+    }
+
+    function toggleWebPreview() {
+        if (win.webPreviewOpen) {
+            win.webPreviewOpen = false;
+            webPreviewTimer.stop();
+            return;
+        }
+        if (!win.hasWebDevMods(editor.text)) {
+            backend.reportMessage(qsTr("Web Dev live preview needs rolang::mod::<code> and rolang::mod::<web_dev> at the top of the file."), true);
+            return;
+        }
+        win.webPreviewOpen = true;
+        runner.preview();
+    }
+
+    function refreshWebPreview() {
+        if (!win.webPreviewOpen || runner.running || debug.active)
+            return;
+        if (!win.hasWebDevMods(editor.text))
+            return;
+        runner.preview();
     }
 
     function openCommandPalette() {
@@ -707,6 +741,8 @@ ApplicationWindow {
             runner.formatDocument();
         } else if (action === "build") {
             runner.build();
+        } else if (action === "webDev") {
+            win.toggleWebPreview();
         } else if (action === "compile") {
             runner.compile();
         } else if (action === "toggleFormatOnSave") {
@@ -826,6 +862,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+K"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.check() }
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.formatDocument() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.build() }
+    Shortcut { sequence: "Ctrl+Shift+W"; enabled: !win.dialogOpen; onActivated: win.toggleWebPreview() }
     Shortcut { sequence: "Ctrl+Shift+C"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.compile() }
     Shortcut { sequence: "Shift+F9"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: debug.start() }
     Shortcut { sequence: "F9"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.toggleBreakpoint() }
@@ -1050,6 +1087,19 @@ ApplicationWindow {
                         Material.roundedScale: theme.radius
                         onClicked: win.showGit()
                     }
+                    ToolButton {
+                        objectName: "webDevButton"
+                        text: qsTr("Web Dev")
+                        Accessible.name: qsTr("Toggle Web Dev live preview")
+                        font.pixelSize: 13
+                        font.bold: win.webPreviewOpen
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        checkable: true
+                        checked: win.webPreviewOpen
+                        enabled: !runner.running && !debug.active
+                        onClicked: win.toggleWebPreview()
+                    }
 
                     Rectangle {
                         Layout.preferredWidth: 1
@@ -1058,7 +1108,7 @@ ApplicationWindow {
                     }
 
                     Label {
-                        text: qsTr("RoLang 1.6.0")
+                        text: qsTr("RoLang 1.7.0")
                         font.pixelSize: 12
                         color: theme.colors.muted || theme.foreground
                     }
@@ -1303,6 +1353,10 @@ ApplicationWindow {
                                 if (completionCard.visible)
                                     win.refreshCompletionFilter();
                                 signatureTimer.restart();
+                                // Live Web Dev preview: re-render shortly
+                                // after typing pauses (see refreshWebPreview).
+                                if (win.webPreviewOpen)
+                                    webPreviewTimer.restart();
                             }
                             onCursorPositionChanged: {
                                 if (!win.loadingEditor)
@@ -1770,6 +1824,99 @@ ApplicationWindow {
                                 tasks.refresh();
                             else if (tab === 4)
                                 git.refresh();
+                        }
+                    }
+                }
+
+                // Web Dev live preview pane (web_dev mod): renders the page
+                // `rolang preview` just built; edits re-run it live via
+                // webPreviewTimer. The WebEngineView is inside a Loader so
+                // it (and Chromium) only starts when the pane is open.
+                Rectangle {
+                    id: webPreviewPanel
+                    objectName: "webPreviewPanel"
+                    Layout.preferredWidth: visible ? 430 : 0
+                    Layout.fillHeight: true
+                    visible: win.webPreviewOpen
+                    color: Qt.lighter(theme.background, 1.01)
+                    clip: true
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            color: Qt.lighter(theme.background, 1.04)
+
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: theme.colors.selection
+                                opacity: 0.7
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 6
+                                spacing: 6
+
+                                Label {
+                                    text: qsTr("Web Dev")
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                Label {
+                                    text: qsTr("live preview")
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                ToolButton {
+                                    objectName: "webPreviewReload"
+                                    text: qsTr("Reload")
+                                    font.pixelSize: 12
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    enabled: !runner.running && !debug.active
+                                    onClicked: runner.preview()
+                                }
+                                ToolButton {
+                                    text: "×"
+                                    Accessible.name: qsTr("Close Web Dev preview")
+                                    font.pixelSize: 15
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    onClicked: win.toggleWebPreview()
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            Loader {
+                                anchors.fill: parent
+                                active: win.webPreviewOpen
+                                sourceComponent: webViewComponent
+                            }
+
+                            Label {
+                                anchors.centerIn: parent
+                                width: parent.width - 40
+                                visible: runner.previewHtml.length === 0
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 12
+                                color: theme.colors.muted || theme.foreground
+                                text: qsTr("No page yet — call build_web_page(html, css, javascript) in stack->main(); the page appears here and updates live as you code.")
+                            }
                         }
                     }
                 }
@@ -2503,6 +2650,7 @@ ApplicationWindow {
                     { keys: "Ctrl+Alt+L", action: qsTr("Format document") },
                     { keys: "Ctrl+Shift+B", action: qsTr("Build") },
                     { keys: "Ctrl+Shift+C", action: qsTr("Compile to native binary") },
+                    { keys: "Ctrl+Shift+W", action: qsTr("Toggle Web Dev live preview") },
                     { keys: "Ctrl+S", action: qsTr("Save") },
                     { keys: "Ctrl+Shift+S", action: qsTr("Save as") },
                     { keys: "Ctrl+W", action: qsTr("Close tab") },
@@ -2850,6 +2998,32 @@ ApplicationWindow {
                 && backend.modifiedCount === 0 && workspace.entryPath.length > 0)
                 backend.openPath(workspace.entryPath);
         }
+    }
+
+    Component {
+        id: webViewComponent
+
+        WebEngineView {
+            id: webView
+            objectName: "webPreview"
+            // Re-renders whenever Runner publishes a freshly built page
+            // (runner.previewHtml changes on every successful preview).
+            Component.onCompleted: webView.loadHtml(runner.previewHtml)
+            Connections {
+                target: runner
+                function onPreviewChanged() { webView.loadHtml(runner.previewHtml) }
+            }
+            onNewWindowRequested: function(request) {
+                request.accepted = false;
+            }
+        }
+    }
+
+    Timer {
+        id: webPreviewTimer
+        interval: 600
+        repeat: false
+        onTriggered: win.refreshWebPreview()
     }
 
     Timer {

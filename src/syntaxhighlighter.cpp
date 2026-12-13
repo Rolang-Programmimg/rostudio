@@ -69,6 +69,14 @@ const QSet<QString> &builtins() {
         "http_get", "http_post", "http_status", "make_uuid", "sprint",
         "make_map", "map_put", "map_get", "map_get_or", "map_has",
         "map_delete", "map_len", "map_keys",
+        "create_backend", "on_get", "on_post", "on_put", "on_delete", "on_patch",
+        "on_route", "on_not_found", "listen_on", "serve_requests",
+        "allow_any_origin", "log_requests", "require_api_key", "limit_requests",
+        "limit_body", "add_health_check", "serve_files", "request_method",
+        "request_path", "request_param", "request_query", "request_query_or",
+        "request_header", "request_body", "request_ip", "reply_text",
+        "reply_json", "reply_error", "reply_status", "reply_header",
+        "reply_redirect", "backend_get", "backend_post", "backend_status",
         "catch_error", "end_catch",
         "color_black", "color_red", "color_green", "color_yellow", "color_blue",
         "color_magenta", "color_cyan", "color_white", "color_bright_black",
@@ -92,6 +100,7 @@ const QSet<QString> &builtins() {
         "remove_folder", "copy_file", "move_file", "rename_file", "delete_file",
         "hostname", "set_client", "set_server", "ok", "ex_cmd_",
         "open_database", "close_database", "start_coding", "end_code",
+        "build_web_page",
     };
     return names;
 }

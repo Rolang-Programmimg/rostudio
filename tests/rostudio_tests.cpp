@@ -101,6 +101,7 @@ QString fakeCliRolang(const QString &directory) {
           "  check) case \"$2\" in *bad*) printf '{\"file\":\"%s\",\"line\":2,\"column\":3,\"message\":\"bad thing\"}\\n' \"$2\"; exit 1;; *) printf '{\"file\":\"%s\",\"ok\":true}\\n' \"$2\"; exit 0;; esac;;\n"
           "  fmt) if [ \"$2\" = \"--check\" ]; then grep -q messy \"$3\" && { echo differs; exit 1; }; exit 0; else printf 'let x := 1;\\n' > \"$2\"; exit 0; fi;;\n"
           "  run) shift; echo \"cli out $*\"; echo 'cli err' >&2; exit 7;;\n"
+          "  preview) out=${2%.ro}.html; [ \"$3\" = \"-o\" ] && out=$4; printf '<html>fake preview</html>\\n' > \"$out\"; exit 0;;\n"
           "  *) exit 2;;\n"
           "esac\n");
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -153,6 +154,20 @@ QString fakeRolang(const QString &directory) {
           "  compile) echo \"fake compile output $@\"; exit 0;;\n"
           "  build) echo 'fake build output'; exit 0;;\n"
           "  *) echo 'unknown command'; exit 2;;\n"
+          "esac\n");
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
+}
+
+// A fake `rolang preview <src> -o <out>`: the "page" is the source text
+// itself, so tests can watch live edits flow through to previewHtml.
+QString fakePreviewRolang(const QString &directory) {
+    const QString path = directory + "/fake-preview-rolang";
+    write(path,
+          "#!/bin/sh\n"
+          "case \"$1\" in\n"
+          "  preview) cat \"$2\" > \"$4\"; exit 0;;\n"
+          "  *) exit 2;;\n"
           "esac\n");
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return path;
@@ -1099,6 +1114,11 @@ private slots:
         // including ones that start with a dash.
         QCOMPARE(Cli::run({"rostudio", "run", good, "--json", "--", "go", "--fast"}), 7);
         QCOMPARE(Cli::run({"rostudio", "check", good, "--", "go"}), 2);
+        QCOMPARE(Cli::run({"rostudio", "preview", good, "--json"}), 0);
+        QVERIFY(QFileInfo(dir.filePath("good.html")).exists());
+        QCOMPARE(Cli::run({"rostudio", "preview", good, "-o", dir.filePath("custom.html")}), 0);
+        QVERIFY(QFileInfo(dir.filePath("custom.html")).exists());
+        QCOMPARE(Cli::run({"rostudio", "preview", good, "--bogus"}), 2);
 
         if (oldCommand.isNull())
             qunsetenv("ROSTUDIO_ROLANG");
@@ -1946,6 +1966,133 @@ private slots:
             qunsetenv("ROSTUDIO_ROLANG");
         else
             qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
+    void webPreviewBuildsAndRefreshesPage() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("site.ro");
+        const QString v1 = "rolang::mod::<code>\nrolang::mod::<web_dev>\n// version one\n";
+        QVERIFY(write(file, v1.toUtf8()));
+        Backend backend;
+        Workspace workspace;
+        QVERIFY(backend.openPath(file));
+        Runner runner(&backend, &workspace);
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakePreviewRolang(dir.path()).toUtf8());
+
+        QSignalSpy changed(&runner, &Runner::previewChanged);
+        runner.preview();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.previewHtml().contains("version one"));
+        QVERIFY(changed.count() >= 1);
+
+        // Live refresh: edit the buffer, preview again, page follows.
+        backend.setText(v1 + "// version two\n");
+        runner.preview();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("success"));
+        QVERIFY(runner.previewHtml().contains("version two"));
+
+        // A failed preview keeps the last good page on screen.
+        const QString failFake = dir.filePath("fake-fail-rolang");
+        QVERIFY(write(failFake, "#!/bin/sh\nexit 1\n"));
+        QFile::setPermissions(failFake, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("ROSTUDIO_ROLANG", failFake.toUtf8());
+        runner.preview();
+        QTRY_VERIFY(!runner.running());
+        QCOMPARE(runner.status(), QString("failed"));
+        QVERIFY(runner.previewHtml().contains("version two"));
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+    }
+
+    void webDevButtonGatesOnModsAndPreviewsLive() {
+        // WebEngineView only instantiates once the pane opens; keep its
+        // Chromium sandbox out of the way in the headless test runner.
+        qputenv("QTWEBENGINE_DISABLE_SANDBOX", "1");
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
+        TaskRunner tasks(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
+
+        const QByteArray oldCommand = qgetenv("ROSTUDIO_ROLANG");
+        qputenv("ROSTUDIO_ROLANG", fakePreviewRolang(dir.path()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
+        engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *webDevButton = item(window->contentItem(), "webDevButton");
+        QVERIFY(webDevButton);
+        auto *codeEditor = item(window->contentItem(), "codeEditor");
+        QVERIFY(codeEditor);
+
+        // Without both mods the button explains what is missing and the
+        // pane stays closed.
+        codeEditor->setProperty("text", QString("stack->main() {}\n"));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPreview"));
+        QCOMPARE(window->property("webPreviewOpen").toBool(), false);
+        QVERIFY(backend.message().contains("rolang::mod::<code>"));
+        QVERIFY(backend.message().contains("rolang::mod::<web_dev>"));
+
+        // With both mods the pane opens and builds the page...
+        const QString site = "rolang::mod::<code>\nrolang::mod::<web_dev>\n// live version one\n";
+        codeEditor->setProperty("text", site);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPreview"));
+        QCOMPARE(window->property("webPreviewOpen").toBool(), true);
+        auto *panel = item(window->contentItem(), "webPreviewPanel");
+        QVERIFY(panel);
+        QVERIFY(panel->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(runner.previewHtml().contains("live version one"), 10000);
+
+        // ...and editing the code re-renders it live (600ms debounce),
+        // with no button press.
+        codeEditor->setProperty("text", site + "// live version two\n");
+        QTRY_VERIFY_WITH_TIMEOUT(runner.previewHtml().contains("live version two"), 15000);
+
+        if (oldCommand.isNull())
+            qunsetenv("ROSTUDIO_ROLANG");
+        else
+            qputenv("ROSTUDIO_ROLANG", oldCommand);
+        qunsetenv("QTWEBENGINE_DISABLE_SANDBOX");
     }
 
     void editorSupportsFindingEditingAndPairs() {
