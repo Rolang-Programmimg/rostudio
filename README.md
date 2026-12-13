@@ -205,8 +205,10 @@ app = "src/main.ro"
   preview for `web_dev` mod pages (`rolang::mod::<code>` +
   `rolang::mod::<web_dev>`): an embedded web view beside the editor
   that re-runs `rolang preview` on a debounce as you type, so the
-  rendered page follows your html/css/javascript while you code. A
-  failed build keeps the last good page and reports in Output; a file
+  rendered page follows your html/css/javascript while you code. The
+  pane's **Pop out** button moves it into its own window, so you can
+  move and resize the live page freely (**Dock** brings it back).
+  A failed build keeps the last good page and reports in Output; a file
   missing either mod gets a message naming the lines to add. The same
   build runs headless as `rostudio preview <file> [-o out.html]
   [--json]`.

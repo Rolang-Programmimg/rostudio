@@ -1497,11 +1497,12 @@ private slots:
             "end_catch(main);\n"
             "color_red;\n"
             "color_bg_bright_magenta;\n"
-            "style_bold;\n");
+            "style_bold;\n"
+            "map_string{\"nmap\"};\n");
         radio.setPlainText(radioText);
         RoHighlighter radioHighlighter(&radio, &theme);
         radioHighlighter.rehighlight();
-        for (int line = 0; line < 20; ++line)
+        for (int line = 0; line < 21; ++line)
             QCOMPARE(colorAt(radio.findBlockByNumber(line), 0), builtinColor.name());
         const int passwordAt = radioText.indexOf(QStringLiteral("create_password"));
         const int passwordLine = radioText.left(passwordAt).count(QLatin1Char('\n'));
@@ -2087,6 +2088,30 @@ private slots:
         // with no button press.
         codeEditor->setProperty("text", site + "// live version two\n");
         QTRY_VERIFY_WITH_TIMEOUT(runner.previewHtml().contains("live version two"), 15000);
+
+        // Pop out: the preview moves to its own window (movable and
+        // resizable by the user) and stays live there.
+        auto *popButton = item(window->contentItem(), "webPreviewPopOut");
+        QVERIFY(popButton);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPopOut"));
+        QCOMPARE(window->property("webPopOut").toBool(), true);
+        auto *popWindow = window->findChild<QObject *>(QStringLiteral("webPopWindow"));
+        QVERIFY(popWindow);
+        QVERIFY(popWindow->property("visible").toBool());
+        codeEditor->setProperty("text", site + "// live version three\n");
+        QTRY_VERIFY_WITH_TIMEOUT(runner.previewHtml().contains("live version three"), 15000);
+
+        // Dock back: inline pane shows the page again.
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPopOut"));
+        QCOMPARE(window->property("webPopOut").toBool(), false);
+        QVERIFY(panel->property("visible").toBool());
+
+        // Closing the pane entirely also resets the popped-out state.
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPopOut"));
+        QCOMPARE(window->property("webPopOut").toBool(), true);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleWebPreview"));
+        QCOMPARE(window->property("webPreviewOpen").toBool(), false);
+        QCOMPARE(window->property("webPopOut").toBool(), false);
 
         if (oldCommand.isNull())
             qunsetenv("ROSTUDIO_ROLANG");

@@ -34,6 +34,7 @@ ApplicationWindow {
     property bool loadingEditor: true
     property bool problemsOpen: false
     property bool webPreviewOpen: false
+    property bool webPopOut: false
     property int bottomTab: 0
     property int hoverPosition: -1
     property string renameError: ""
@@ -329,6 +330,7 @@ ApplicationWindow {
     function toggleWebPreview() {
         if (win.webPreviewOpen) {
             win.webPreviewOpen = false;
+            win.webPopOut = false;
             webPreviewTimer.stop();
             return;
         }
@@ -338,6 +340,15 @@ ApplicationWindow {
         }
         win.webPreviewOpen = true;
         runner.preview();
+    }
+
+    // Pop the live preview out into its own movable/resizable window
+    // (and back). The pane stays "open" either way, so live updates
+    // keep flowing to whichever view is showing the page.
+    function toggleWebPopOut() {
+        if (!win.webPreviewOpen)
+            return;
+        win.webPopOut = !win.webPopOut;
     }
 
     function refreshWebPreview() {
@@ -1887,6 +1898,15 @@ ApplicationWindow {
                                     onClicked: runner.preview()
                                 }
                                 ToolButton {
+                                    objectName: "webPreviewPopOut"
+                                    text: win.webPopOut ? qsTr("Dock") : qsTr("Pop out")
+                                    Accessible.name: qsTr("Pop the Web Dev preview out into its own window")
+                                    font.pixelSize: 12
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    onClicked: win.toggleWebPopOut()
+                                }
+                                ToolButton {
                                     text: "×"
                                     Accessible.name: qsTr("Close Web Dev preview")
                                     font.pixelSize: 15
@@ -1903,14 +1923,25 @@ ApplicationWindow {
 
                             Loader {
                                 anchors.fill: parent
-                                active: win.webPreviewOpen
+                                active: win.webPreviewOpen && !win.webPopOut
                                 sourceComponent: webViewComponent
                             }
 
                             Label {
                                 anchors.centerIn: parent
                                 width: parent.width - 40
-                                visible: runner.previewHtml.length === 0
+                                visible: win.webPopOut
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 12
+                                color: theme.colors.muted || theme.foreground
+                                text: qsTr("Live preview is in a separate window — drag or resize it freely.")
+                            }
+
+                            Label {
+                                anchors.centerIn: parent
+                                width: parent.width - 40
+                                visible: !win.webPopOut && runner.previewHtml.length === 0
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                                 font.pixelSize: 12
@@ -3016,6 +3047,35 @@ ApplicationWindow {
             onNewWindowRequested: function(request) {
                 request.accepted = false;
             }
+        }
+    }
+
+    // The popped-out live preview: its own top-level window, so it can
+    // be moved and resized independently of the IDE. Closing it docks
+    // the preview back into the pane.
+    Window {
+        id: webPopWindow
+        objectName: "webPopWindow"
+        title: qsTr("Web Dev live preview")
+        width: 900
+        height: 640
+        minimumWidth: 320
+        minimumHeight: 240
+        visible: win.webPopOut
+        color: theme.background
+        Component.onCompleted: {
+            x = win.x + 120;
+            y = win.y + 80;
+        }
+        onClosing: (close) => {
+            close.accepted = false;
+            win.webPopOut = false;
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: win.webPopOut
+            sourceComponent: webViewComponent
         }
     }
 

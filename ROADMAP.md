@@ -215,4 +215,7 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   `rolang::mod::<web_dev>` in the file and says so when one is
   missing. The headless twin is `rostudio preview <file> [-o]
   [--json]` (and `rolang preview` itself, which the pane drives).
+- The pane's **Pop out** button moves the live view into its own
+  movable, resizable top-level window (updates keep flowing);
+  **Dock** (or closing the window) puts it back in the pane.
 - Requires Qt 6 WebEngine at build time (new CMake dependency).
