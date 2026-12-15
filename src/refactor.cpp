@@ -704,6 +704,9 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
                                        QStringLiteral("style_no_italic"), QStringLiteral("style_no_underline"),
                                        QStringLiteral("style_no_blink"), QStringLiteral("style_no_reverse"),
                                        QStringLiteral("style_no_hidden"), QStringLiteral("style_no_strikethrough")}},
+         {QStringLiteral("ninja_crypt"), {QStringLiteral("ninja_encrypt"), QStringLiteral("ninja_decrypt"),
+                                          QStringLiteral("ninja_on"), QStringLiteral("go_ninja"),
+                                          QStringLiteral("no_ninja")}},
     };
 
     for (const QString &file : files) {
