@@ -234,7 +234,8 @@ app = "src/main.ro"
 - **Ctrl+Space** opens code completion (keywords, types, builtins for the
   file's imports — including the full wifi/blues radio API and the chained
   `create_password` — statement starters for the DSL imports, device words
-  for the esp32/arduino/raspberrypi/flipper/code mods and colorgirl colors,
+  for the esp32/arduino/raspberrypi/flipper/code mods, colorgirl colors
+  and ninja_crypt encryption,
   and symbols declared in
   the file); type to filter, Up/Down to choose, Enter to insert.
   Completion also offers in-scope locals and `pub` symbols from imported

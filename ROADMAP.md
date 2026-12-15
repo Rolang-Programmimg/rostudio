@@ -60,8 +60,8 @@ compiler diagnostics, `rolang fmt` formats, and `rolang run`, `build`, and
   help (parameter hint above the cursor with the active parameter
   highlighted; callees resolve semantically, including module functions
   and shadowing lambdas). The editor's
-  highlighter and import organizer likewise know all twenty-four imports
-  and seven mods.
+  highlighter and import organizer likewise know all twenty-eight imports
+  and eight mods.
 - Workspace symbols (Ctrl+T; the server scans the project's `.ro` files) and
   code actions (Ctrl+.; WorkspaceEdits for delete-unused, declare-undefined,
   and remove-unknown-import).
