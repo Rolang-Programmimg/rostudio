@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Rectangle {
     id: panel
     implicitWidth: 260
+    clip: true
     signal locationRequested(string path, int line, int column)
 
     property string targetPath: ""

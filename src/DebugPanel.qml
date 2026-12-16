@@ -9,6 +9,7 @@ Rectangle {
     id: root
     objectName: "debugPanel"
     implicitWidth: 300
+    clip: true
     property int editingVariable: -1
     color: Qt.lighter(theme.background, 1.02)
 

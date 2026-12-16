@@ -29,6 +29,9 @@ Rectangle {
     signal locationRequested(string path, int line, int column)
 
     implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : currentTab === 6 ? 330 : 220) : 28
+    Behavior on implicitHeight {
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
     color: Qt.lighter(theme.background, 1.02)
 
     function selectTab(tab) {
@@ -340,7 +343,7 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.expanded
+            visible: root.implicitHeight > 36
             currentIndex: root.currentTab
 
             Item {

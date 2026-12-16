@@ -33,6 +33,7 @@ ApplicationWindow {
     property bool guardAll: false
     property bool loadingEditor: true
     property bool problemsOpen: false
+    property bool projectOpen: true
     property bool webPreviewOpen: false
     property bool webPopOut: false
     property int bottomTab: 0
@@ -267,6 +268,10 @@ ApplicationWindow {
         if (current < 0 || target < 0 || target >= backend.tabCount())
             return;
         backend.moveTab(current, target);
+    }
+
+    function toggleProject() {
+        win.projectOpen = !win.projectOpen;
     }
 
     function showProblems() {
@@ -874,6 +879,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.formatDocument() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.build() }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: !win.dialogOpen; onActivated: win.toggleWebPreview() }
+    Shortcut { sequence: "Ctrl+B"; enabled: !win.dialogOpen; onActivated: win.toggleProject() }
     Shortcut { sequence: "Ctrl+Shift+C"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.compile() }
     Shortcut { sequence: "Shift+F9"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: debug.start() }
     Shortcut { sequence: "F9"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.toggleBreakpoint() }
@@ -1085,6 +1091,19 @@ ApplicationWindow {
                         onClicked: runner.compile()
                     }
                     ToolButton {
+                        objectName: "projectButton"
+                        text: qsTr("Project")
+                        Accessible.name: qsTr("Toggle project panel")
+                        font.pixelSize: 13
+                        font.bold: win.projectOpen
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        checkable: true
+                        checked: win.projectOpen
+                        enabled: workspace.hasFolder
+                        onClicked: win.toggleProject()
+                    }
+                    ToolButton {
                         text: qsTr("Tasks")
                         font.pixelSize: 13
                         focusPolicy: Qt.NoFocus
@@ -1134,9 +1153,12 @@ ApplicationWindow {
                 ProjectPanel {
                     id: projectPanelItem
                     objectName: "projectPanel"
-                    Layout.preferredWidth: visible ? 260 : 0
+                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen) ? 260 : 0
                     Layout.fillHeight: true
                     visible: workspace.hasFolder
+                    Behavior on Layout.preferredWidth {
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    }
                     onLocationRequested: function(path, line, column) {
                         win.openLocation(path, line, column);
                     }
@@ -1846,9 +1868,11 @@ ApplicationWindow {
                 Rectangle {
                     id: webPreviewPanel
                     objectName: "webPreviewPanel"
-                    Layout.preferredWidth: visible ? 430 : 0
+                    Layout.preferredWidth: win.webPreviewOpen ? 430 : 0
                     Layout.fillHeight: true
-                    visible: win.webPreviewOpen
+                    Behavior on Layout.preferredWidth {
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    }
                     color: Qt.lighter(theme.background, 1.01)
                     clip: true
 
@@ -1954,9 +1978,11 @@ ApplicationWindow {
 
                 DebugPanel {
                     id: debugPanel
-                    Layout.preferredWidth: visible ? 300 : 0
+                    Layout.preferredWidth: debug.active ? 300 : 0
                     Layout.fillHeight: true
-                    visible: debug.active
+                    Behavior on Layout.preferredWidth {
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    }
                 }
             }
 

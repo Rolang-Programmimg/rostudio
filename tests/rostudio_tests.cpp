@@ -2830,6 +2830,15 @@ private slots:
         auto *projectPanel = item(window->contentItem(), "projectPanel");
         QVERIFY(projectPanel);
         QTRY_VERIFY(projectPanel->property("visible").toBool());
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 200);
+        // Sliding panels: the Project button slides the panel closed
+        // (width animates to 0) and open again.
+        auto *projectButton = item(window->contentItem(), "projectButton");
+        QVERIFY(projectButton);
+        QMetaObject::invokeMethod(projectButton, "clicked");
+        QTRY_VERIFY(projectPanel->property("width").toReal() < 10);
+        QMetaObject::invokeMethod(projectButton, "clicked");
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 200);
         QVERIFY(item(window->contentItem(), "projectTree"));
         // The project panel creates, renames, and deletes files in the tree,
         // and open tabs follow renames and close before deletes.
