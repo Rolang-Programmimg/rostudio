@@ -3117,6 +3117,13 @@ private slots:
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, sashPos2);
         QTRY_VERIFY(projectPanel->property("width").toReal() > 240
                     && projectPanel->property("width").toReal() < 285);
+        // Ctrl+B toggles the panel closed and open again.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(projectPanel->property("width").toReal() < 10);
+        QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 200);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
