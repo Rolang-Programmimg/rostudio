@@ -1206,7 +1206,7 @@ ApplicationWindow {
                     }
 
                     Label {
-                        text: qsTr("RoLang 1.12.0")
+                        text: qsTr("RoLang 1.12.1")
                         font.pixelSize: 12
                         color: theme.colors.muted || theme.foreground
                     }
