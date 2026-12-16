@@ -3041,6 +3041,86 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void windowSlidesPanelsByDraggingSashes() {
+        QTemporaryDir dir;
+        const QString project = dir.filePath("demo");
+        QVERIFY(QDir(dir.path()).mkpath("demo/src"));
+        QVERIFY(write(project + "/rolang.toml", "name = \"demo\"\nentry = \"src/main.ro\"\n"));
+        QVERIFY(write(project + "/src/main.ro", "let demo := 1;\n"));
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        FakeFilePicker picker;
+        Workspace workspace(&picker);
+        Backend backend(&picker);
+        QObject::connect(&workspace, &Workspace::fileRequested, &backend, &Backend::openPath);
+        Highlighter highlighter(&theme);
+        LspClient lsp(&backend, &workspace);
+        Runner runner(&backend, &workspace);
+        DebugClient debug(&backend, &workspace);
+        TestRunner tests(&backend, &workspace);
+        Refactor refactor(&backend, &workspace);
+        GitClient git(&backend, &workspace);
+        ProjectSearch projectSearch(&backend, &workspace);
+        QSettings runConfigSettings(dir.filePath("runconfigs.ini"), QSettings::IniFormat);
+        RunConfigs runConfigs(&runConfigSettings);
+        TaskRunner tasks(&backend, &workspace);
+        Recovery recovery(&backend, dir.filePath("recovery"));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("workspace", &workspace);
+        engine.rootContext()->setContextProperty("lsp", &lsp);
+        engine.rootContext()->setContextProperty("runner", &runner);
+        engine.rootContext()->setContextProperty("tests", &tests);
+        engine.rootContext()->setContextProperty("debug", &debug);
+        engine.rootContext()->setContextProperty("refactor", &refactor);
+        engine.rootContext()->setContextProperty("git", &git);
+        engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("projectSearch", &projectSearch);
+        engine.rootContext()->setContextProperty("runConfigs", &runConfigs);
+        engine.rootContext()->setContextProperty("recovery", &recovery);
+        engine.rootContext()->setContextProperty("highlighter", &highlighter);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        workspace.openFolder(project);
+        auto *projectPanel = item(window->contentItem(), "projectPanel");
+        QVERIFY(projectPanel);
+        QTRY_VERIFY(projectPanel->property("visible").toBool());
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 200);
+
+        // Dragging the sash slides the project panel wider; a
+        // double-click on the sash resets it to the default width.
+        auto *sash = item(window->contentItem(), "projectSash");
+        QVERIFY(sash);
+        QTRY_VERIFY(sash->property("width").toReal() > 0);
+        const QPoint sashPos = sash->mapToItem(window->contentItem(), QPointF(3, 100)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, sashPos);
+        QTest::mouseMove(window, sashPos + QPoint(60, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, sashPos + QPoint(60, 0));
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 300);
+        const QPoint sashPos2 = sash->mapToItem(window->contentItem(), QPointF(3, 100)).toPoint();
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, sashPos2);
+        QTRY_VERIFY(projectPanel->property("width").toReal() > 240
+                    && projectPanel->property("width").toReal() < 285);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(RoStudioTests)

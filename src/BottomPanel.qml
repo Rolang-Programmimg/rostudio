@@ -11,6 +11,8 @@ Rectangle {
     Accessible.name: qsTr("Tool window")
     Accessible.role: Accessible.Pane
     property bool expanded: false
+    property int customHeight: 0
+    property bool slideEnabled: true
     property int currentTab: 0
     property int currentProblem: -1
     property string outputHtml: {
@@ -28,8 +30,9 @@ Rectangle {
     signal tabRequested(int tab)
     signal locationRequested(string path, int line, int column)
 
-    implicitHeight: expanded ? (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : currentTab === 6 ? 330 : 220) : 28
+    implicitHeight: expanded ? (customHeight > 0 ? customHeight : (currentTab === 2 ? 300 : currentTab === 3 ? 360 : currentTab === 4 ? 380 : currentTab === 5 ? 260 : currentTab === 6 ? 330 : 220)) : 28
     Behavior on implicitHeight {
+        enabled: root.slideEnabled
         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
     }
     color: Qt.lighter(theme.background, 1.02)

@@ -37,6 +37,11 @@ ApplicationWindow {
     property bool webPreviewOpen: false
     property int editorFontSize: 14
     property bool zenMode: false
+    property int projectWidth: 260
+    property int debugWidth: 300
+    property int webPreviewWidth: 430
+    property int bottomHeight: 0
+    property bool panelDragging: false
     property bool webPopOut: false
     property int bottomTab: 0
     property int hoverPosition: -1
@@ -1216,14 +1221,51 @@ ApplicationWindow {
                 ProjectPanel {
                     id: projectPanelItem
                     objectName: "projectPanel"
-                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen && !win.zenMode) ? 260 : 0
+                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen && !win.zenMode) ? win.projectWidth : 0
                     Layout.fillHeight: true
                     visible: workspace.hasFolder
                     Behavior on Layout.preferredWidth {
+                        enabled: !win.panelDragging
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                     }
                     onLocationRequested: function(path, line, column) {
                         win.openLocation(path, line, column);
+                    }
+                }
+
+                // Draggable sash: slide the project panel wider/narrower
+                // (double-click resets to the default 260).
+                Item {
+                    id: projectSash
+                    objectName: "projectSash"
+                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen && !win.zenMode) ? 7 : 0
+                    Layout.fillHeight: true
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: sashLArea.containsMouse || sashLArea.pressed ? 2 : 1
+                        height: parent.height
+                        color: sashLArea.containsMouse || sashLArea.pressed ? theme.accent : theme.colors.selection
+                        opacity: 0.9
+                    }
+                    MouseArea {
+                        id: sashLArea
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeHorCursor
+                        property real startSceneX: 0
+                        property int startWidth: 0
+                        onPressed: (mouse) => {
+                            win.panelDragging = true;
+                            startSceneX = mapToItem(win.contentItem, mouse.x, mouse.y).x;
+                            startWidth = win.projectWidth;
+                        }
+                        onPositionChanged: (mouse) => {
+                            if (pressed)
+                                win.projectWidth = Math.max(160, Math.min(440,
+                                    Math.round(startWidth + mapToItem(win.contentItem, mouse.x, mouse.y).x - startSceneX)));
+                        }
+                        onReleased: win.panelDragging = false
+                        onCanceled: win.panelDragging = false
+                        onDoubleClicked: win.projectWidth = 260
                     }
                 }
 
@@ -1906,9 +1948,47 @@ ApplicationWindow {
                         }
                     }
 
+                    // Draggable sash: slide the bottom panel taller/shorter
+                    // (double-click resets to the per-tab default height).
+                    Item {
+                        id: bottomSash
+                        objectName: "bottomSash"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: (win.problemsOpen && !win.zenMode) ? 7 : 0
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: sashBArea.containsMouse || sashBArea.pressed ? 2 : 1
+                            width: parent.width
+                            color: sashBArea.containsMouse || sashBArea.pressed ? theme.accent : theme.colors.selection
+                            opacity: 0.9
+                        }
+                        MouseArea {
+                            id: sashBArea
+                            anchors.fill: parent
+                            cursorShape: Qt.SizeVerCursor
+                            property real startSceneY: 0
+                            property int startHeight: 0
+                            onPressed: (mouse) => {
+                                win.panelDragging = true;
+                                startSceneY = mapToItem(win.contentItem, mouse.x, mouse.y).y;
+                                startHeight = win.bottomHeight > 0 ? win.bottomHeight : bottomPanel.implicitHeight;
+                            }
+                            onPositionChanged: (mouse) => {
+                                if (pressed)
+                                    win.bottomHeight = Math.max(120, Math.min(620,
+                                        Math.round(startHeight - (mapToItem(win.contentItem, mouse.x, mouse.y).y - startSceneY))));
+                            }
+                            onReleased: win.panelDragging = false
+                            onCanceled: win.panelDragging = false
+                            onDoubleClicked: win.bottomHeight = 0
+                        }
+                    }
+
                     BottomPanel {
                         id: bottomPanel
                         Layout.fillWidth: true
+                        customHeight: win.bottomHeight
+                        slideEnabled: !win.panelDragging
                         expanded: win.problemsOpen && !win.zenMode
                         currentTab: win.bottomTab
                         onToggleRequested: win.problemsOpen = !win.problemsOpen
@@ -1930,12 +2010,60 @@ ApplicationWindow {
                 // `rolang preview` just built; edits re-run it live via
                 // webPreviewTimer. The WebEngineView is inside a Loader so
                 // it (and Chromium) only starts when the pane is open.
+                // Draggable sash for the right-hand panels (debug wins
+                // while a session is active; double-click resets).
+                Item {
+                    id: rightSash
+                    objectName: "rightSash"
+                    Layout.preferredWidth: ((debug.active || win.webPreviewOpen) && !win.zenMode) ? 7 : 0
+                    Layout.fillHeight: true
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: sashRArea.containsMouse || sashRArea.pressed ? 2 : 1
+                        height: parent.height
+                        color: sashRArea.containsMouse || sashRArea.pressed ? theme.accent : theme.colors.selection
+                        opacity: 0.9
+                    }
+                    MouseArea {
+                        id: sashRArea
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeHorCursor
+                        property real startSceneX: 0
+                        property int startWidth: 0
+                        property bool draggingDebug: false
+                        onPressed: (mouse) => {
+                            win.panelDragging = true;
+                            draggingDebug = debug.active;
+                            startSceneX = mapToItem(win.contentItem, mouse.x, mouse.y).x;
+                            startWidth = draggingDebug ? win.debugWidth : win.webPreviewWidth;
+                        }
+                        onPositionChanged: (mouse) => {
+                            if (!pressed)
+                                return;
+                            const delta = Math.round(startSceneX - mapToItem(win.contentItem, mouse.x, mouse.y).x);
+                            if (draggingDebug)
+                                win.debugWidth = Math.max(220, Math.min(520, startWidth + delta));
+                            else
+                                win.webPreviewWidth = Math.max(280, Math.min(640, startWidth + delta));
+                        }
+                        onReleased: win.panelDragging = false
+                        onCanceled: win.panelDragging = false
+                        onDoubleClicked: {
+                            if (debug.active)
+                                win.debugWidth = 300;
+                            else
+                                win.webPreviewWidth = 430;
+                        }
+                    }
+                }
+
                 Rectangle {
                     id: webPreviewPanel
                     objectName: "webPreviewPanel"
-                    Layout.preferredWidth: (win.webPreviewOpen && !win.zenMode) ? 430 : 0
+                    Layout.preferredWidth: (win.webPreviewOpen && !win.zenMode) ? win.webPreviewWidth : 0
                     Layout.fillHeight: true
                     Behavior on Layout.preferredWidth {
+                        enabled: !win.panelDragging
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                     }
                     color: Qt.lighter(theme.background, 1.01)
@@ -2043,9 +2171,10 @@ ApplicationWindow {
 
                 DebugPanel {
                     id: debugPanel
-                    Layout.preferredWidth: (debug.active && !win.zenMode) ? 300 : 0
+                    Layout.preferredWidth: (debug.active && !win.zenMode) ? win.debugWidth : 0
                     Layout.fillHeight: true
                     Behavior on Layout.preferredWidth {
+                        enabled: !win.panelDragging
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                     }
                 }
