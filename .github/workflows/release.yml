@@ -199,8 +199,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la dist
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "RoStudio ${GITHUB_REF_NAME#v}" \
-            --notes "Downloads: Linux tarball (extract, run ./install.sh), macOS zip (open the app; rolang is bundled next to it — add it to PATH), Windows zip (run rostudio.exe; rolang.exe is bundled in the same folder — add it to PATH). Requires Qt 6 bundled in each download; rolang is required for language features and ships bundled on every platform." \
-            dist/*
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "RoStudio ${GITHUB_REF_NAME#v}" \
+              --notes "Downloads: Linux tarball (extract, run ./install.sh), macOS zip (open the app; rolang is bundled next to it — add it to PATH), Windows zip (run rostudio.exe; rolang.exe is bundled in the same folder — add it to PATH). Requires Qt 6 bundled in each download; rolang is required for language features and ships bundled on every platform." \
+              dist/*
+          fi
