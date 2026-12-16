@@ -707,6 +707,10 @@ QVector<LspDiagnostic> Refactor::inspectFiles(const QStringList &files) const {
          {QStringLiteral("ninja_crypt"), {QStringLiteral("ninja_encrypt"), QStringLiteral("ninja_decrypt"),
                                           QStringLiteral("ninja_on"), QStringLiteral("go_ninja"),
                                           QStringLiteral("no_ninja")}},
+         {QStringLiteral("polyglot"), {QStringLiteral("polyglot_call"), QStringLiteral("polyglot_build"),
+                                       QStringLiteral("shared_set"), QStringLiteral("shared_get"),
+                                       QStringLiteral("shared_has"), QStringLiteral("shared_delete"),
+                                       QStringLiteral("set_polyglot_trace"), QStringLiteral("polyglot_helpers")}},
     };
 
     for (const QString &file : files) {

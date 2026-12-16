@@ -88,6 +88,8 @@ const QSet<QString> &builtins() {
         "packets_of_capture", "analyze_capture", "capture_packets",
         "capture_bytes", "capture_duration", "capture_protocols", "nmap_scan",
         "banner_grab",
+        "polyglot_call", "polyglot_build", "shared_set", "shared_get", "shared_has",
+        "shared_delete", "set_polyglot_trace", "polyglot_helpers",
         "color_black", "color_red", "color_green", "color_yellow", "color_blue",
         "color_magenta", "color_cyan", "color_white", "color_bright_black",
         "color_bright_red", "color_bright_green", "color_bright_yellow",
