@@ -24,6 +24,7 @@ Item {
     property bool showMinimap: true
     property bool showIndentGuides: true
     property var breakpointConditions: []
+    property int editorFontSize: 14
     property var foldRegions: []
     property var collapsedFolds: ({})
     readonly property int collapsedFoldCount: Object.keys(root.collapsedFolds).length
@@ -55,6 +56,7 @@ Item {
     signal hoverExited()
     signal breakpointToggled(int line)
     signal breakpointConditionRequested(int line)
+    signal zoomRequested(bool zoomIn)
 
     function positionAtView(x, y) {
         if (x < gutter.width)
@@ -661,6 +663,33 @@ Item {
             editor.insert(start, next + "\n" + line);
             editor.cursorPosition = start + next.length + 1;
         }
+        editor.forceActiveFocus();
+    }
+
+    function selectCurrentLine() {
+        const position = editor.cursorPosition;
+        const start = editor.text.lastIndexOf("\n", Math.max(0, position - 1)) + 1;
+        let end = editor.text.indexOf("\n", position);
+        if (end < 0)
+            end = editor.text.length;
+        editor.select(start, end);
+        editor.forceActiveFocus();
+    }
+
+    function insertLineBelow() {
+        const position = editor.cursorPosition;
+        let end = editor.text.indexOf("\n", position);
+        if (end < 0)
+            end = editor.text.length;
+        editor.insert(end, "\n");
+        editor.cursorPosition = end + 1;
+        editor.forceActiveFocus();
+    }
+
+    function insertLineAbove() {
+        const start = editor.text.lastIndexOf("\n", Math.max(0, editor.cursorPosition - 1)) + 1;
+        editor.insert(start, "\n");
+        editor.cursorPosition = start;
         editor.forceActiveFocus();
     }
 
@@ -1281,6 +1310,15 @@ Item {
         height: root.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse
+            onWheel: (event) => {
+                if (event.modifiers & Qt.ControlModifier) {
+                    root.zoomRequested(event.angleDelta.y > 0);
+                    event.accepted = true;
+                }
+            }
+        }
         onContentYChanged: {
             indentGuides.requestPaint();
             minimapCanvas.requestPaint();
@@ -1356,7 +1394,7 @@ Item {
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.NoWrap
             font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 14
+            font.pixelSize: root.editorFontSize
             color: theme.foreground
             selectionColor: theme.accent
             selectedTextColor: theme.accentForeground
@@ -1591,7 +1629,7 @@ Item {
                 height: firstRect.height
                 text: "\\u22ef"
                 color: theme.colors.muted || theme.foreground
-                font.pixelSize: 14
+                font.pixelSize: root.editorFontSize
                 font.bold: true
                 verticalAlignment: Text.AlignVCenter
             }

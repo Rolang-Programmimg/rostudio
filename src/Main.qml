@@ -35,6 +35,8 @@ ApplicationWindow {
     property bool problemsOpen: false
     property bool projectOpen: true
     property bool webPreviewOpen: false
+    property int editorFontSize: 14
+    property bool zenMode: false
     property bool webPopOut: false
     property int bottomTab: 0
     property int hoverPosition: -1
@@ -131,6 +133,15 @@ ApplicationWindow {
         { title: qsTr("Move line up"), subtitle: "Alt+Up", action: "moveUp" },
         { title: qsTr("Move line down"), subtitle: "Alt+Down", action: "moveDown" },
         { title: qsTr("Toggle problems"), subtitle: "Ctrl+Shift+M", action: "problems" },
+        { title: qsTr("Zoom in"), subtitle: "Ctrl+=", action: "zoomIn" },
+        { title: qsTr("Zoom out"), subtitle: "Ctrl+-", action: "zoomOut" },
+        { title: qsTr("Reset font size"), subtitle: "Ctrl+0", action: "zoomReset" },
+        { title: qsTr("Select line"), subtitle: "Ctrl+L", action: "selectLine" },
+        { title: qsTr("Insert line below"), subtitle: "Ctrl+Enter", action: "insertBelow" },
+        { title: qsTr("Insert line above"), subtitle: "Ctrl+Shift+Enter", action: "insertAbove" },
+        { title: qsTr("Toggle fullscreen"), subtitle: "F11", action: "fullscreen" },
+        { title: qsTr("Toggle panel"), subtitle: "Ctrl+`", action: "panel" },
+        { title: qsTr("Zen mode"), subtitle: "Ctrl+K Ctrl+Z", action: "zen" },
         { title: qsTr("Keyboard shortcuts"), subtitle: "F1", action: "shortcuts" },
         { title: qsTr("Quit"), subtitle: "Ctrl+Q", action: "quit" }
     ]
@@ -272,6 +283,30 @@ ApplicationWindow {
 
     function toggleProject() {
         win.projectOpen = !win.projectOpen;
+    }
+
+    function zoomIn() {
+        win.editorFontSize = Math.min(32, win.editorFontSize + 1);
+    }
+
+    function zoomOut() {
+        win.editorFontSize = Math.max(8, win.editorFontSize - 1);
+    }
+
+    function resetFontZoom() {
+        win.editorFontSize = 14;
+    }
+
+    function toggleFullscreen() {
+        win.visibility = win.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen;
+    }
+
+    function toggleZen() {
+        win.zenMode = !win.zenMode;
+    }
+
+    function toggleBottomPanel() {
+        win.problemsOpen = !win.problemsOpen;
     }
 
     function showProblems() {
@@ -817,6 +852,24 @@ ApplicationWindow {
             editor.moveLine(-1);
         } else if (action === "moveDown") {
             editor.moveLine(1);
+        } else if (action === "zoomIn") {
+            win.zoomIn();
+        } else if (action === "zoomOut") {
+            win.zoomOut();
+        } else if (action === "zoomReset") {
+            win.resetFontZoom();
+        } else if (action === "selectLine") {
+            editor.selectCurrentLine();
+        } else if (action === "insertBelow") {
+            editor.insertLineBelow();
+        } else if (action === "insertAbove") {
+            editor.insertLineAbove();
+        } else if (action === "fullscreen") {
+            win.toggleFullscreen();
+        } else if (action === "panel") {
+            win.toggleBottomPanel();
+        } else if (action === "zen") {
+            win.toggleZen();
         } else if (action === "runTests") {
             win.runTests();
         } else if (action === "showTests") {
@@ -880,6 +933,16 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.build() }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: !win.dialogOpen; onActivated: win.toggleWebPreview() }
     Shortcut { sequence: "Ctrl+B"; enabled: !win.dialogOpen; onActivated: win.toggleProject() }
+    Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; enabled: !win.dialogOpen; onActivated: win.zoomIn() }
+    Shortcut { sequence: "Ctrl+-"; enabled: !win.dialogOpen; onActivated: win.zoomOut() }
+    Shortcut { sequence: "Ctrl+0"; enabled: !win.dialogOpen; onActivated: win.resetFontZoom() }
+    Shortcut { sequence: "Ctrl+L"; enabled: !win.dialogOpen && backend.hasFile; onActivated: editor.selectCurrentLine() }
+    Shortcut { sequence: "Ctrl+Return"; enabled: !win.dialogOpen && backend.hasFile; onActivated: editor.insertLineBelow() }
+    Shortcut { sequence: "Ctrl+Shift+Return"; enabled: !win.dialogOpen && backend.hasFile; onActivated: editor.insertLineAbove() }
+    Shortcut { sequence: "F11"; enabled: !win.dialogOpen && !debug.paused; onActivated: win.toggleFullscreen() }
+    Shortcut { sequence: "Ctrl+grave"; enabled: !win.dialogOpen; onActivated: win.toggleBottomPanel() }
+    Shortcut { sequence: "Ctrl+K,Ctrl+Z"; enabled: !win.dialogOpen; onActivated: win.toggleZen() }
+    Shortcut { sequence: "Escape"; enabled: win.zenMode && !win.dialogOpen; onActivated: win.zenMode = false }
     Shortcut { sequence: "Ctrl+Shift+C"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: runner.compile() }
     Shortcut { sequence: "Shift+F9"; enabled: !win.dialogOpen && !runner.running && !debug.active; onActivated: debug.start() }
     Shortcut { sequence: "F9"; enabled: !win.dialogOpen && backend.hasFile; onActivated: win.toggleBreakpoint() }
@@ -1153,7 +1216,7 @@ ApplicationWindow {
                 ProjectPanel {
                     id: projectPanelItem
                     objectName: "projectPanel"
-                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen) ? 260 : 0
+                    Layout.preferredWidth: (workspace.hasFolder && win.projectOpen && !win.zenMode) ? 260 : 0
                     Layout.fillHeight: true
                     visible: workspace.hasFolder
                     Behavior on Layout.preferredWidth {
@@ -1379,6 +1442,8 @@ ApplicationWindow {
                             showIndentGuides: theme.indentGuides
                             objectName: "codeEditor"
                             anchors.fill: parent
+                            editorFontSize: win.editorFontSize
+                            onZoomRequested: (zoomIn) => { if (zoomIn) win.zoomIn(); else win.zoomOut(); }
                             readOnly: win.showWelcome
                             onEdited: {
                                 if (!win.loadingEditor)
@@ -1844,7 +1909,7 @@ ApplicationWindow {
                     BottomPanel {
                         id: bottomPanel
                         Layout.fillWidth: true
-                        expanded: win.problemsOpen
+                        expanded: win.problemsOpen && !win.zenMode
                         currentTab: win.bottomTab
                         onToggleRequested: win.problemsOpen = !win.problemsOpen
                         onLocationRequested: function(path, line, column) {
@@ -1868,7 +1933,7 @@ ApplicationWindow {
                 Rectangle {
                     id: webPreviewPanel
                     objectName: "webPreviewPanel"
-                    Layout.preferredWidth: win.webPreviewOpen ? 430 : 0
+                    Layout.preferredWidth: (win.webPreviewOpen && !win.zenMode) ? 430 : 0
                     Layout.fillHeight: true
                     Behavior on Layout.preferredWidth {
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -1978,7 +2043,7 @@ ApplicationWindow {
 
                 DebugPanel {
                     id: debugPanel
-                    Layout.preferredWidth: debug.active ? 300 : 0
+                    Layout.preferredWidth: (debug.active && !win.zenMode) ? 300 : 0
                     Layout.fillHeight: true
                     Behavior on Layout.preferredWidth {
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -1990,6 +2055,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
+                visible: !win.zenMode
                 color: Qt.lighter(theme.background, 1.03)
 
                 Rectangle {
@@ -2741,6 +2807,14 @@ ApplicationWindow {
                     { keys: "Ctrl+/", action: qsTr("Toggle comment") },
                     { keys: "Ctrl+D", action: qsTr("Duplicate line") },
                     { keys: "Alt+Up / Alt+Down", action: qsTr("Move line up or down") },
+                    { keys: "Ctrl+= / Ctrl+- / Ctrl+0", action: qsTr("Zoom in / out / reset font size") },
+                    { keys: "Ctrl+mouse wheel", action: qsTr("Zoom font size") },
+                    { keys: "Ctrl+L", action: qsTr("Select line") },
+                    { keys: "Ctrl+Enter / Ctrl+Shift+Enter", action: qsTr("Insert line below / above") },
+                    { keys: "F11", action: qsTr("Toggle fullscreen") },
+                    { keys: "Ctrl+`", action: qsTr("Toggle panel") },
+                    { keys: "Ctrl+B", action: qsTr("Toggle project panel") },
+                    { keys: "Ctrl+K Ctrl+Z", action: qsTr("Zen mode") },
                     { keys: "F1", action: qsTr("Show or hide shortcuts") }
                 ]
                 delegate: RowLayout {

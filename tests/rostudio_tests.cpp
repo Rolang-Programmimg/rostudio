@@ -2236,6 +2236,25 @@ private slots:
         moveDown.evaluate();
         QCOMPARE(backend.text(), QString("a\nb\nc\n"));
 
+        // Select line (Ctrl+L) and insert line below/above (Ctrl+Enter).
+        codeEditor->setProperty("text", QString("abc\ndef\n"));
+        codeEditor->setProperty("cursorPosition", 5);
+        QQmlExpression selectLine(engine.rootContext(), codeEditor, "selectCurrentLine()");
+        selectLine.evaluate();
+        QCOMPARE(codeEditor->property("selectionStart").toInt(), 4);
+        QCOMPARE(codeEditor->property("selectionEnd").toInt(), 7);
+        codeEditor->setProperty("cursorPosition", 5);
+        QQmlExpression insertBelow(engine.rootContext(), codeEditor, "insertLineBelow()");
+        insertBelow.evaluate();
+        QCOMPARE(backend.text(), QString("abc\ndef\n\n"));
+        QCOMPARE(codeEditor->property("cursorPosition").toInt(), 8);
+        codeEditor->setProperty("text", QString("abc\ndef\n"));
+        codeEditor->setProperty("cursorPosition", 5);
+        QQmlExpression insertAbove(engine.rootContext(), codeEditor, "insertLineAbove()");
+        insertAbove.evaluate();
+        QCOMPARE(backend.text(), QString("abc\n\ndef\n"));
+        QCOMPARE(codeEditor->property("cursorPosition").toInt(), 4);
+
         codeEditor->setProperty("text", QString("abc\ndef\n"));
         QQmlExpression location(engine.rootContext(), codeEditor, "goToLocation(2, 2)");
         location.evaluate();
@@ -2839,6 +2858,16 @@ private slots:
         QTRY_VERIFY(projectPanel->property("width").toReal() < 10);
         QMetaObject::invokeMethod(projectButton, "clicked");
         QTRY_VERIFY(projectPanel->property("width").toReal() > 200);
+        // Font zoom (Ctrl+= / Ctrl+- / Ctrl+0) and zen mode toggles.
+        QCOMPARE(window->property("editorFontSize").toInt(), 14);
+        QVERIFY(QMetaObject::invokeMethod(window, "zoomIn"));
+        QCOMPARE(window->property("editorFontSize").toInt(), 15);
+        QVERIFY(QMetaObject::invokeMethod(window, "zoomOut"));
+        QCOMPARE(window->property("editorFontSize").toInt(), 14);
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleZen"));
+        QVERIFY(window->property("zenMode").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleZen"));
+        QVERIFY(!window->property("zenMode").toBool());
         QVERIFY(item(window->contentItem(), "projectTree"));
         // The project panel creates, renames, and deletes files in the tree,
         // and open tabs follow renames and close before deletes.
